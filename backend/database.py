@@ -6,6 +6,27 @@ from sqlalchemy.pool import NullPool
 
 logger = logging.getLogger(__name__)
 
+
+# libpq sslmode values that asyncpg also accepts as its `ssl` argument.
+_SSLMODES = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+
+
+def asyncpg_ssl_args(url: str) -> tuple[str, dict]:
+    """Move a libpq `sslmode=` query parameter (which asyncpg rejects in the URL) into
+    connect_args, keeping its value. Fly Postgres over .flycast/.internal gives
+    `sslmode=disable` and does not speak TLS; forcing "require" there resets the connection."""
+    import re
+    match = re.search(r"[?&]sslmode=([^&]+)", url)
+    if not match:
+        return url, {}
+    mode = match.group(1).strip().lower()
+    stripped = re.sub(r"[?&]sslmode=[^&]+", "", url, count=1)
+    if "?" not in stripped and "&" in stripped:
+        stripped = stripped.replace("&", "?", 1)
+    if mode not in _SSLMODES:
+        raise ValueError(f"Unsupported sslmode in DATABASE_URL: {mode!r}")
+    return stripped, {"ssl": mode}
+
 # Railway and Render provide DATABASE_URL as postgresql://...
 # asyncpg needs postgresql+asyncpg://...
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -28,11 +49,7 @@ if DB_POOL not in ("queue", "null"):
 
 engine_kwargs = {"echo": False}
 if not is_sqlite:
-    connect_args = {}
-    if "sslmode=" in DATABASE_URL:
-        import re
-        DATABASE_URL = re.sub(r'[\?\&]sslmode=[^&]+', '', DATABASE_URL)
-        connect_args["ssl"] = "require"
+    DATABASE_URL, connect_args = asyncpg_ssl_args(DATABASE_URL)
 
     if DB_POOL == "null":
         engine_kwargs.update({"poolclass": NullPool, "connect_args": connect_args})

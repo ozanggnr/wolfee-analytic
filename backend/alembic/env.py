@@ -20,7 +20,7 @@ import sys
 # Ensure backend directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from database import Base, DATABASE_URL
+from database import Base, DATABASE_URL, engine_kwargs
 import models
 
 # Set target metadata for alembic autogenerate
@@ -32,6 +32,10 @@ if "postgresql+asyncpg://" in sync_url:
     # Name the driver: SQLAlchemy 2.1 maps a bare postgresql:// to psycopg 3, but
     # requirements.txt installs psycopg2-binary.
     sync_url = sync_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
+    # database.py moved sslmode out of the URL for asyncpg; give it back to libpq.
+    sslmode = engine_kwargs.get("connect_args", {}).get("ssl")
+    if sslmode:
+        sync_url += ("&" if "?" in sync_url else "?") + f"sslmode={sslmode}"
 elif "sqlite+aiosqlite:///" in sync_url:
     sync_url = sync_url.replace("sqlite+aiosqlite:///", "sqlite:///")
 
