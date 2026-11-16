@@ -1,7 +1,7 @@
 # Fly.io configuration — see docs/agents/DEPLOYMENT.md.
 # Sized for a handful of users: one small machine that stops when idle.
 # Nothing has been created on Fly yet; `app` must be globally unique, adjust before `fly apps create`.
-app = "wolfee-analytics"
+app = "wolfee-analytic"
 primary_region = "fra"
 
 [build]
@@ -17,8 +17,8 @@ primary_region = "fra"
 
 [env]
   COOKIE_SECURE = "true"
-  APP_BASE_URL = "https://wolfee-analytics.fly.dev"
-  CORS_ORIGINS = "https://wolfee-analytics.fly.dev"
+  APP_BASE_URL = "https://wolfee-analytic.fly.dev"
+  CORS_ORIGINS = "https://wolfee-analytic.fly.dev"
   # No e-mail provider at launch (user, 2026-11-16): accounts are verified on registration;
   # password reset and resend-verification are unavailable until a provider is added.
   REQUIRE_EMAIL_VERIFICATION = "false"

@@ -32,6 +32,8 @@ Resume: `git -C ../wolfee-integration status`, read this file, continue with "In
 
 - GitHub Actions plan (2026-11-16): merged `c238476` → **`c9aff26`** (REQ-38/39) and `0475bc8` → **`3a75e0a`** (REQ-40); Dockerfile flags dropped `037077d`; `.github/workflows/deploy.yml` `d90f9d9`; `.gitignore` hardened `2762671`; history secret scan (only test data in the old `wolfee.db`, already public); docs + REQ-41. Then local `main` fast-forwarded to `integration` (not pushed). WSL on `main` @ `8cfbd11`: backend 657 passed, frontend 72/72, PG16 API 194 passed. `origin/main` is `66ddcab` (local `de0575a` was never pushed)
 
+- Live fix (2026-11-16): app renamed to `wolfee-analytic`; `database.py` sslmode fix (register 500); WSL 662 / PG16 194; redeploy from main so the release command migrates and seeds
+
 ## Next (only after approval)
 - User: DEPLOYMENT §10.1 U1–U8, then pushes `main` (U9)
 - Agent 1 after the push: watch the workflow, §10.2 A1 and A3 (read-only)

@@ -62,7 +62,7 @@ The frontend is copied because `main.py` serves `../frontend` at `/` (same origi
 ### 3.2 `fly.toml`
 
 ```toml
-app = "wolfee-analytics"          # must be globally unique on Fly; adjust
+app = "wolfee-analytic"          # must be globally unique on Fly; adjust
 primary_region = "fra"
 
 [build]
@@ -74,8 +74,8 @@ primary_region = "fra"
 
 [env]
   COOKIE_SECURE = "true"
-  APP_BASE_URL = "https://wolfee-analytics.fly.dev"
-  CORS_ORIGINS = "https://wolfee-analytics.fly.dev"
+  APP_BASE_URL = "https://wolfee-analytic.fly.dev"
+  CORS_ORIGINS = "https://wolfee-analytic.fly.dev"
   REQUIRE_EMAIL_VERIFICATION = "false"   # no e-mail provider at launch (D2)
   REFRESH_INTERVAL_MINUTES = "30"
   # Never set on Fly: AUTO_VERIFY_DEV
@@ -139,7 +139,7 @@ Recommended: **one unmanaged single-node Fly Postgres**, the development configu
 
 ```
 fly postgres create --name wolfee-db --region fra --image-ref flyio/postgres-flex:16   # choose "Development - Single node"
-fly postgres attach wolfee-db --app wolfee-analytics
+fly postgres attach wolfee-db --app wolfee-analytic
 ```
 
 **PostgreSQL major version is pinned to 16** (user, 2026-11-14), the same major as the official test cluster (TESTING.md §3, 16.16 in WSL):
@@ -168,7 +168,7 @@ Options:
 | Option | Work | Recommendation |
 |--------|------|----------------|
 | A. Serve the frontend from the Fly app (already how `main.py` works) and give friends the Fly URL or a custom domain | None | **Recommended.** Then disconnect the Cloudflare Pages and Netlify Git integrations, which also stops non-main pushes from deploying previews (the reason `integration` was not pushed) |
-| B. Keep Netlify, proxy the API through it | `frontend/_redirects`: `/api/*  https://wolfee-analytics.fly.dev/api/:splat  200`, plus `/healthz` | Works: the browser only sees the Netlify origin. Adds a hop and a second host to keep in sync |
+| B. Keep Netlify, proxy the API through it | `frontend/_redirects`: `/api/*  https://wolfee-analytic.fly.dev/api/:splat  200`, plus `/healthz` | Works: the browser only sees the Netlify origin. Adds a hop and a second host to keep in sync |
 | C. Keep Cloudflare Pages, proxy through a Pages Function | `functions/api/[[path]].js` forwarding to the Fly URL with cookies | Works, more code. Cloudflare `_redirects` cannot proxy to another domain |
 
 Pointing the frontend directly at the Fly URL across origins is **not** an option without changing cookie, CSRF and CORS behaviour, which is a security-relevant change requiring a separate review.
@@ -261,7 +261,7 @@ Everything on `integration` passes in WSL (TESTING.md §5) and the browser smoke
 | D1 | **No CAPTCHA; registration needs an invite code** — DECIDED (user, 2026-11-16) | Agent 2 (REQ-36), Agent 4 (REQ-37) | CAPTCHA is dropped: `CAPTCHA_SECRET_KEY` / `CAPTCHA_SITE_KEY` / `CAPTCHA_VERIFY_URL` are removed from the plan and are not set. `POST /api/auth/register` requires an invite code compared with the new secret `REGISTRATION_INVITE_CODE`; the form gets an invite-code field. The IP rate limits and the login lockout stay. **DONE**: REQ-36 merged at `7bf4d6b`, REQ-37 at `dd08370`; verified 2026-11-16 (TESTING.md §5) |
 | D2 | **No e-mail provider at launch** — DECIDED (user, 2026-11-16) | Agent 1 (`fly.toml`), Agent 2 (REQ-36 c), Agent 4 (REQ-37 b) | `REQUIRE_EMAIL_VERIFICATION=false` (set in `fly.toml`): accounts are usable right after registration. Password reset and resend-verification stay **unavailable** until a provider is added. Today, without a provider, `auth_utils` writes the full reset / verification link to the log, which would put live reset tokens in Fly logs: REQ-36 (c) makes those routes refuse without creating a token, and the UI hides them. **DONE**: merged at `7bf4d6b` / `dd08370`; verified 2026-11-16, no token in the logs |
 | D3 | **Postgres time zone must be UTC** — DECIDED (user, 2026-11-16) | Agent 1 at deploy; Agent 2 for the permanent fix | Right after `fly postgres create`, run `show timezone`; if it is not `UTC`, run `ALTER DATABASE <db> SET timezone TO 'UTC'` before the first `fly deploy` (§10 step 3). Why: `stock_data`, `turkish_gold`, `exchange_rates` `updated_at` and `ai_insights.created_at` are `timestamp without time zone` with `server_default=now()` and are read as UTC; on the Europe/Istanbul WSL cluster the insight's "data as of" read 3 h ahead. Permanent fix REQ-33 (a) merged at `7bf4d6b`: the application now writes UTC on insert and update, so only the `server_default` path still depends on the database time zone; keep the check (§10.1 U4, U6) |
-| D4 | **App name** — DECIDED (user, 2026-11-16): checked at deploy time | Agent 1 at deploy | `fly.toml` uses `wolfee-analytics` and `https://wolfee-analytics.fly.dev` in `APP_BASE_URL` / `CORS_ORIGINS`. If `fly apps create` reports the name taken, change all three together before deploying |
+| D4 | **App name** — DECIDED (user, 2026-11-16): checked at deploy time | Agent 1 at deploy | `fly.toml` uses `wolfee-analytic` and `https://wolfee-analytic.fly.dev` in `APP_BASE_URL` / `CORS_ORIGINS`. If `fly apps create` reports the name taken, change all three together before deploying |
 | D6 | **Client IP is spoofable** — found 2026-11-16 | Agent 2 (REQ-39) | `get_client_ip` trusts `CF-Connecting-IP` and the left-most `X-Forwarded-For`; both come from the client, and uvicorn runs with `--forwarded-allow-ips=*`. A different fake IP per request bypasses the 5-per-hour invite limit, the 10/min auth limit and the 120/min API limit (the per-account login lockout still holds). On Fly the trusted value is `Fly-Client-IP`, which the Fly proxy sets. **DONE 2026-11-16**: REQ-39 merged at `c9aff26` (on Fly only `Fly-Client-IP`; locally the socket peer) and the uvicorn trust-all flags removed at `037077d`. Keep the long random invite code anyway |
 | D5 | Fly Postgres major version | user runs | `--image-ref flyio/postgres-flex:16` (§5); tests run on 16.16 |
 
@@ -279,7 +279,7 @@ Everything on `integration` passes in WSL (TESTING.md §5) and the browser smoke
 
 ## 10. Deploy sequence (when approved — not started)
 
-Ready on `integration` @ the commit after `dd08370` (verified 2026-11-16, TESTING.md §5). `fly deploy` builds from the local `wolfee-integration` checkout, so **nothing is pushed** and `main` is not touched. `fly launch` is never used (it would rewrite `fly.toml`). Names below: app `wolfee-analytics`, database app `wolfee-db`, region `fra`; the database that `attach` creates is `wolfee_analytics`.
+Ready on `integration` @ the commit after `dd08370` (verified 2026-11-16, TESTING.md §5). `fly deploy` builds from the local `wolfee-integration` checkout, so **nothing is pushed** and `main` is not touched. `fly launch` is never used (it would rewrite `fly.toml`). Names below: app `wolfee-analytic`, database app `wolfee-db`, region `fra`; the database that `attach` creates is `wolfee_analytics`.
 
 **Changed 2026-11-16 (user): deploys run from GitHub Actions** (`.github/workflows/deploy.yml`): pull requests to `main` run the tests; a push to `main` runs the tests and, only if they pass, `flyctl deploy --remote-only` (one deploy at a time). The user pushes; Agent 1 never pushes. D6 is resolved (REQ-39). Order: U1–U8 first, then the push.
 
@@ -291,7 +291,7 @@ fly auth login
 fly orgs list
 
 # U2. App (D4: if the name is taken, stop and tell Agent 1; app, APP_BASE_URL and CORS_ORIGINS change together)
-fly apps create wolfee-analytics --org personal
+fly apps create wolfee-analytic --org personal
 
 # U3. Postgres 16, single node (D5); choose "Development - Single node" if asked
 fly postgres create --name wolfee-db --region fra --image-ref flyio/postgres-flex:16 --org personal
@@ -303,7 +303,7 @@ fly postgres connect -a wolfee-db
 #   \q
 
 # U5. Attach: creates database wolfee_analytics and sets the DATABASE_URL secret on the app
-fly postgres attach wolfee-db --app wolfee-analytics
+fly postgres attach wolfee-db --app wolfee-analytic
 
 # U6. Only if U4 showed a time zone other than UTC / Etc/UTC:
 fly postgres connect -a wolfee-db
@@ -313,13 +313,13 @@ fly postgres connect -a wolfee-db
 # U7. Secrets: values never go into chat, files or this repository.
 #     Generate the invite code locally, keep it in a password manager, share it out of band.
 openssl rand -hex 16
-fly secrets set --stage -a wolfee-analytics REGISTRATION_INVITE_CODE=<the generated value>
-fly secrets set --stage -a wolfee-analytics GEMINI_API_KEY=<key>      # optional; without it the AI text uses the template
-fly secrets list -a wolfee-analytics                                   # names and digests only
+fly secrets set --stage -a wolfee-analytic REGISTRATION_INVITE_CODE=<the generated value>
+fly secrets set --stage -a wolfee-analytic GEMINI_API_KEY=<key>      # optional; without it the AI text uses the template
+fly secrets list -a wolfee-analytic                                   # names and digests only
 
 # U8. CI deploy token, scoped to this app only; paste it as the repository secret FLY_API_TOKEN
 #     (GitHub → Settings → Secrets and variables → Actions). Never into chat or a file.
-fly tokens create deploy -a wolfee-analytics
+fly tokens create deploy -a wolfee-analytic
 
 # U9. Push (only after Agent 1 reports main == integration and the tests pass in WSL)
 git -C <main checkout> push origin main
@@ -334,21 +334,21 @@ The deploy itself is the `deploy` job of the workflow; A2 below is only the manu
 ```sh
 # A1. Pre-flight, read-only
 git -C ../wolfee-integration status --short          # must be clean
-fly status -a wolfee-analytics
-fly secrets list -a wolfee-analytics                 # DATABASE_URL and REGISTRATION_INVITE_CODE present
+fly status -a wolfee-analytic
+fly secrets list -a wolfee-analytic                 # DATABASE_URL and REGISTRATION_INVITE_CODE present
 fly config validate -c fly.toml
 
 # A2. (fallback only, on request) deploy the same commit from the main checkout
-fly deploy -c fly.toml -a wolfee-analytics
+fly deploy -c fly.toml -a wolfee-analytic
 
 # A3. Verify
-fly status -a wolfee-analytics
-fly logs -a wolfee-analytics --no-tail               # release command: migration to e4a8c2f6b1d3, "361 inserted"
-curl -fsS https://wolfee-analytics.fly.dev/healthz
-curl -fsS https://wolfee-analytics.fly.dev/api/auth/config    # {"email_enabled":false,"registration_open":true}
+fly status -a wolfee-analytic
+fly logs -a wolfee-analytic --no-tail               # release command: migration to e4a8c2f6b1d3, "361 inserted"
+curl -fsS https://wolfee-analytic.fly.dev/healthz
+curl -fsS https://wolfee-analytic.fly.dev/api/auth/config    # {"email_enabled":false,"registration_open":true}
 #   wrong-code register -> 403; forgot-password -> 503 (expected without a provider)
 #   then the browser smoke (TESTING.md §3.4) against the Fly URL at 1440 and 390 px, with the code the user supplies at that moment
-fly logs -a wolfee-analytics --no-tail | grep -ciE 'token=|reset-password\?|verify-email\?|Set-Cookie'   # must be 0
+fly logs -a wolfee-analytic --no-tail | grep -ciE 'token=|reset-password\?|verify-email\?|Set-Cookie'   # must be 0
 ```
 
 ### 10.3 After the deploy is verified (user)
@@ -356,7 +356,7 @@ fly logs -a wolfee-analytics --no-tail | grep -ciE 'token=|reset-password\?|veri
 - Railway, Cloudflare and Netlify are disconnected from the repository by the user before the push (2026-11-16).
 - Later changes: merge into `integration`, verify, fast-forward `main`, the user pushes; the workflow deploys.
 
-Rollback: `fly releases -a wolfee-analytics`, then `fly deploy --image <previous image>`; or `fly scale count 0 -a wolfee-analytics` to take the app offline. Data is disposable (§5).
+Rollback: `fly releases -a wolfee-analytic`, then `fly deploy --image <previous image>`; or `fly scale count 0 -a wolfee-analytic` to take the app offline. Data is disposable (§5).
 
 ---
 

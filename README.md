@@ -1,6 +1,6 @@
 # Wolfee Analytics
 
-**Live Demo:** [https://wolfee-analytics.up.railway.app/](https://wolfee-analytics.up.railway.app/)
+**Live:** [https://wolfee-analytic.fly.dev/](https://wolfee-analytic.fly.dev/)
 
 Wolfee Analytics is a sophisticated financial data analysis platform designed to provide real-time insights, comprehensive market tracking, and intelligent stock evaluation for both BIST (Borsa Istanbul) and Global markets.
 
