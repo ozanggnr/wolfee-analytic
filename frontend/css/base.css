@@ -219,7 +219,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 /* ============================================================
    Page shell
    ============================================================ */
-.container { max-width: var(--content-max); margin: 0 auto; padding: var(--space-6) var(--gutter) var(--space-8); }
+/* clip: content wider than the screen would widen the layout viewport on phones
+   and push the fixed tab bar past the screen edge. Unlike hidden, it keeps sticky working. */
+.container { overflow-x: clip; max-width: var(--content-max); margin: 0 auto; padding: var(--space-6) var(--gutter) var(--space-8); }
 
 .section-header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-6); }
 .section-badge { flex-basis: 100%; font-size: var(--text-xs); font-weight: var(--weight-medium); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-text-secondary); }
@@ -362,27 +364,23 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
 .mobile-auth-wrap .btn-secondary, .mobile-auth-wrap .gradient-btn { width: 100%; height: var(--touch-target); }
 
 /* ============================================================
-   Below 768px: single column
+   Below 1200px: the desktop header does not fit, so navigation is the
+   tab bar (phones in landscape and tablets included)
    ============================================================ */
-@media (max-width: 767px) {
+@media (max-width: 1199px) {
     .hidden-mobile { display: none !important; }
     .hidden-desktop { display: flex !important; }
-    #main-nav { height: var(--header-height-mobile); padding: 0 var(--gutter-mobile); gap: var(--space-3); }
+    #main-nav { height: var(--header-height-mobile); padding: 0 max(var(--gutter-mobile), env(safe-area-inset-right)) 0 max(var(--gutter-mobile), env(safe-area-inset-left)); gap: var(--space-3); }
     .nav-mobile-right { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
     .alpha-badge { display: none; }
     /* Navigation moves to the tab bar; the header keeps logo + region switch */
     .hamburger-btn { display: none; }
-    .container { padding: var(--space-4) var(--gutter-mobile) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-6)); }
-    /* nowrap: in a wrapping column the line takes its widest item's width (the scroll row) */
-    .section-header { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--space-3); }
-    .section-header > * { min-width: 0; }
-    .section-heading, .hero-heading { font-size: var(--text-lg); }
+    .container { padding: var(--space-4) max(var(--gutter-mobile), env(safe-area-inset-right)) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-6)) max(var(--gutter-mobile), env(safe-area-inset-left)); }
 
     input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
         height: var(--touch-target);
         font-size: var(--text-input-mobile);
     }
-    form .btn, form button[type="submit"], .form-actions .btn { width: 100%; height: var(--touch-target); }
 
     /* Filters: a bottom sheet over the tab bar */
     .filter-popover {
@@ -404,8 +402,8 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
 
     .tabbar {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
-        display: grid; grid-template-columns: repeat(5, 1fr);
-        padding-bottom: env(safe-area-inset-bottom);
+        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         background: var(--color-surface);
         border-top: var(--border);
     }
@@ -422,6 +420,18 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
     .tabbar-item.active { color: var(--color-accent); box-shadow: inset 0 var(--section-bar) 0 var(--color-accent); }
     .tabbar-item:focus-visible { box-shadow: inset 0 0 0 2px var(--color-accent); border-radius: 0; }
     .tabbar-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* The on-screen keyboard moves fixed elements on some phones (js/viewport.js) */
+    .keyboard-open .tabbar { display: none; }
+}
+/* ============================================================
+   Below 768px: single column
+   ============================================================ */
+@media (max-width: 767px) {
+    /* nowrap: in a wrapping column the line takes its widest item's width (the scroll row) */
+    .section-header { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--space-3); }
+    .section-header > * { min-width: 0; }
+    .section-heading, .hero-heading { font-size: var(--text-lg); }
+    form .btn, form button[type="submit"], .form-actions .btn { width: 100%; height: var(--touch-target); }
 }
 /* Five labels on a 360px screen: "Opportunities" needs the smaller size */
 @media (max-width: 379px) {

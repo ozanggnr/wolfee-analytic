@@ -5,7 +5,7 @@
  * Until the response arrives the safe state applies: no email features, register visible.
  */
 
-import { authFeatures, SAFE_AUTH_FEATURES } from './core/auth-config.js?v=16.2';
+import { authFeatures, SAFE_AUTH_FEATURES } from './core/auth-config.js?v=16.3';
 
 function apply(features) {
     const root = document.documentElement;
