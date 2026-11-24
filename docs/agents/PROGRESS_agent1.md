@@ -34,6 +34,7 @@ Resume: `git -C ../wolfee-integration status`, read this file, continue with "In
 
 - Live fix (2026-11-16): app renamed to `wolfee-analytic`; `database.py` sslmode fix (register 500); WSL 662 / PG16 194; redeploy from main so the release command migrates and seeds
 - Agent 4 check (2026-11-24): `13c096d` (already on local `main`) reviewed, `integration` fast-forwarded; 662 / 76 / PG16 194 / browser smoke green. README corrected (`07f8d28`). Not pushed or deployed; live still serves v=16.2. GitHub Actions does not start: account locked for billing (user)
+- Push + deploy (2026-11-24, on user request): `dd09542` pushed, Fly v6 live and verified. Actions starts again; its deploy job failed because `FLY_API_TOKEN` is not set, so the job now skips the deploy with a warning
 
 ## Next (only after approval)
 - User: DEPLOYMENT §10.1 U1–U8, then pushes `main` (U9)

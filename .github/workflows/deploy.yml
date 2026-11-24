@@ -95,9 +95,24 @@ jobs:
       group: fly-deploy-production
       cancel-in-progress: false
     steps:
+      # Without the secret the deploy is skipped with a warning; the tests still count.
+      - name: Check for FLY_API_TOKEN
+        id: token
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -n "$FLY_API_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Not deployed::FLY_API_TOKEN is not set. Tests passed, but nothing was deployed to Fly. Deploy by hand or add the secret (docs/agents/DEPLOYMENT.md section 10)."
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
       - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+        if: steps.token.outputs.present == 'true'
       - name: fly deploy (release command runs migrations and the instrument seed)
+        if: steps.token.outputs.present == 'true'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl deploy --remote-only -c fly.toml -a wolfee-analytic

@@ -90,7 +90,7 @@ The full setup, including the PostgreSQL 16 tests, is in [docs/agents/TESTING.md
 
 The app runs on [Fly.io](https://fly.io) (`wolfee-analytic`, region `fra`) with PostgreSQL 16. One container serves the API and the frontend. Each deploy runs the database migrations and the instrument seed first.
 
-On a push to `main`, the GitHub Actions workflow in `.github/workflows/deploy.yml` runs the tests and deploys only if they pass. Details: [docs/agents/DEPLOYMENT.md](docs/agents/DEPLOYMENT.md).
+On a push to `main`, the GitHub Actions workflow in `.github/workflows/deploy.yml` runs the tests and deploys only if they pass. Without the `FLY_API_TOKEN` repository secret the deploy is skipped with a warning; deploy by hand with `fly deploy --remote-only -c fly.toml -a wolfee-analytic`. Details: [docs/agents/DEPLOYMENT.md](docs/agents/DEPLOYMENT.md).
 
 Health check: [https://wolfee-analytic.fly.dev/healthz](https://wolfee-analytic.fly.dev/healthz)
 
