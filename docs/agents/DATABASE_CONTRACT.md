@@ -355,6 +355,105 @@ Rules:
 - This replaces the `model` / `is_fallback` / `inputs_as_of` part of the §3.5 proposal. `user_id` / `portfolio_id` stay deferred until per-user insights are designed.
 - `downgrade` drops the four columns only. Tested on PostgreSQL 16 and SQLite as for §4.2 (TESTING.md §3.2).
 
+## 4.5 Approved: market categories, crypto and gold (APPROVED by the user 2026-12-05 for Agent 2 to write — REQ-42)
+
+The user asked Agent 1 to plan this change and approve the migration for Agent 2 (2026-12-05). The approval covers writing, testing and merging it into `integration`. It reaches production only through a deploy the user triggers (the release command runs `alembic upgrade head`); take a database snapshot first (§5 P7).
+
+**One** new Alembic revision by Agent 2, `down_revision = "e4a8c2f6b1d3"`. Model and migration land in the same change; `alembic check` stays clean. Nothing is dropped or renamed. Four column types are **widened** (more digits, longer codes); no stored value changes.
+
+### 4.5.1 `instruments`
+
+| Change | Definition | Notes |
+|--------|------------|-------|
+| add `category` | String(10) NOT NULL, CHECK `ck_instruments_category` IN (`gold_tr`, `commodity`, `bist100`, `sp500`, `crypto`) | Where the instrument is listed in the UI. Add nullable, back-fill, then set NOT NULL |
+| add `quantity_unit` | String(10) NOT NULL, CHECK `ck_instruments_quantity_unit` IN (`share`, `unit`, `piece`, `gram`, `troy_oz`, `coin`) | The unit a transaction quantity and a price refer to |
+| widen `currency` | CHAR(3) → String(5) | Needed for `USDT` |
+| index | `ix_instruments_category_active (category, is_active)` | Serves `GET /api/v1/market` |
+
+Back-fill of existing rows (all 361 are seeded, none user-created):
+
+| `exchange` | `category` | `asset_class` | `quantity_unit` |
+|------------|------------|---------------|-----------------|
+| `BIST` | `bist100` | `equity` | `share` |
+| `US` | `sp500` | `equity` | `share` |
+| `CMDTY` | `commodity` | `commodity` | `unit` |
+
+New rows (seeded by the existing instrument sync, §4.6):
+
+| Category | `exchange` | `asset_class` | `currency` | `quantity_unit` | `symbol` / `provider_symbol` |
+|----------|------------|---------------|------------|-----------------|------------------------------|
+| `gold_tr` | `TR_GOLD` | `gold` | `TRY`, except ons `USD` | `piece` for çeyrek, yarım, tam, Cumhuriyet, Ata, Reşat; `gram` for gram altın and 22-ayar bilezik; `troy_oz` for ons | `GRAM`, `CEYREK`, `YARIM`, `TAM`, `CUMHURIYET`, `ATA`, `RESAT`, `BILEZIK22`, `ONS` / the `turkish_gold.gold_type` key (`gram_altin`, …) |
+| `crypto` | `CRYPTO` | `crypto` | `USDT` | `coin` | `BTC` / `BTCUSDT` (the Binance pair) |
+
+- `asset_class` gains the value `crypto` (free string today; no CHECK added).
+- A symbol may exist in two categories (unique key stays `(symbol, exchange)`). The seed must report any symbol that is active in more than one category; new endpoints then require `category` for it (API_CONTRACT §8.1).
+- The yfinance fallback symbol for crypto (`BTC-USD`) is derived in code, not stored. A fallback quote is in **USD**, not USDT, and says so (API_CONTRACT §8.1).
+
+### 4.5.2 Quantities and prices
+
+| Table.column | Change | Why |
+|--------------|--------|-----|
+| `transactions.quantity` | none: NUMERIC(24,8) already holds 8 decimals | crypto needs ≥ 8 |
+| `transactions.price` | NUMERIC(20,6) → **NUMERIC(28,12)** | low-priced coins (for example 0.0000123 USDT) lose all significant digits at 6 decimals |
+| `transactions.currency` | CHAR(3) → String(5) | a crypto trade may be in `USDT` |
+| `price_history.open`, `high`, `low`, `close` | NUMERIC(20,6) → **NUMERIC(28,12)** | same reason |
+| `price_history.volume` | NUMERIC(24,2) → NUMERIC(30,8) | crypto volume is in fractional coins |
+| `price_history.currency` | CHAR(3) → String(5) | `USDT` |
+
+`fee` and `fx_rate_to_base` keep their types. The API rules per unit (whole pieces, decimals for grams and coins) are in API_CONTRACT §8.4; the database does not enforce them.
+
+On PostgreSQL each `ALTER COLUMN … TYPE` rewrites the table under an exclusive lock; the tables are small (§4.3), so this takes seconds. **`downgrade`** narrows the types back only if no row would lose digits or characters: it first checks for `USDT` currencies, prices with more than 6 decimals and crypto or gold instruments, and **raises with a clear message instead of truncating**. Otherwise it drops `gold_price_snapshots`, `exchange_rates.source`, the index, the two CHECKs and the two columns.
+
+### 4.5.3 `price_history` for crypto and gold
+
+- **Crypto:** daily klines from Binance (`/api/v3/klines`, `interval=1d`), in USDT, `source = 'binance'`. `date` is the **UTC** calendar day (Binance's daily candle), not exchange-local. The candle whose close time is in the future is not stored. Back-fill 365 days once, then only missing days. yfinance (USD) is never written to crypto history, so one instrument never mixes USD and USDT closes.
+- **Gold (`gold_tr`):** no history source exists. History starts the day this ships and is built from the daily snapshot (§4.5.4). For completed Istanbul day D, `close` = that day's last `buying_price` (alış, what a dealer pays a holder, which is also what valuation uses); `open`, `high`, `low`, `volume` are NULL; `source = 'bigpara_snapshot'`. Today's row is written only after the day ends. Indicators and lenses for gold stay "not available" until enough days exist; nothing is back-filled or estimated.
+- Commodities, BIST 100 and S&P 500 keep the §4.3 rules unchanged.
+
+### 4.5.4 New table `gold_price_snapshots`
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | BigInteger PK (Integer on SQLite) | |
+| `instrument_id` | Integer NOT NULL, FK `instruments.id` ON DELETE RESTRICT | a `gold_tr` instrument |
+| `date` | Date NOT NULL | Europe/Istanbul calendar day |
+| `buying_price` | NUMERIC(20,6) NOT NULL | alış |
+| `selling_price` | NUMERIC(20,6) NOT NULL | satış |
+| `change_pct` | NUMERIC(10,4) NULL | as the source shows it; NULL when it shows none |
+| `currency` | String(5) NOT NULL | `TRY`, or `USD` for ons |
+| `source` | String(30) NOT NULL | `bigpara` |
+| `captured_at` | timestamptz NOT NULL | time of the last update written for that day |
+
+Unique `uq_gold_snapshot_instrument_date (instrument_id, date)`. CHECK `buying_price > 0 AND selling_price > 0`. Each gold refresh upserts today's row, so the row ends the day holding the day's last quote. Not append-only (a quote cache, like `price_history`); no pruning.
+
+`turkish_gold` stays the latest-value table behind the frozen `/api/turkish-gold`. Four new `gold_type` keys (`ata_altin`, `resat_altini`, `bilezik_22_ayar`, `ons`) need no DDL. Agent 2 confirms the bigpara pages for them exist before seeding; a type without a working source is not seeded.
+
+### 4.5.5 `exchange_rates`
+
+- add `source` String(30) NULL (existing rows stay NULL; new writes set `tcmb`, `binance`, …).
+- new pair `USDT/TRY` from Binance `USDTTRY` (`source = 'binance'`). D3 still applies: valuation reads this table; a crypto position without a usable `USDT/TRY` rate is `missing_fx_rate`. USD/TRY is **never** used as a stand-in for USDT/TRY.
+
+### 4.5.6 Tests (Agent 2, reported with commands and output)
+
+PostgreSQL 16 and SQLite: `upgrade head` → `downgrade base` → `upgrade head`, `alembic check` clean; back-fill gives exactly the table in §4.5.1; a value with 12 decimals round-trips through asyncpg unchanged; the guarded `downgrade` refuses when a `USDT` row or a 7-decimal price exists.
+
+## 4.6 Instrument universe: lists and how they change (decided 2026-12-05, Agent 1)
+
+Reviewed static files in the repository plus a manual update script. Nothing scrapes an index list at runtime.
+
+| List | File | Primary source | Cross-check | Expected size | Review cadence |
+|------|------|----------------|-------------|---------------|----------------|
+| BIST 100 | `backend/data/universe/bist100.csv` | Borsa İstanbul's published index constituent file (borsaistanbul.com, index data) | KAP announcements | 100 | after each periodic BIST 100 change (Borsa İstanbul revises the index on a fixed calendar; check every quarter) and on any announced change |
+| S&P 500 | `backend/data/universe/sp500.csv` | State Street SPDR **SPY** daily holdings file (public) | Wikipedia "List of S&P 500 companies" (502 rows parsed on 2026-12-05) | ~503 (share classes such as `GOOGL`/`GOOG`, `BRK.B` count separately) | monthly, and after an S&P DJI change announcement |
+| Crypto | `backend/data/universe/crypto.csv` | Top by market cap from a public ranking, **only** coins with a Binance `XXXUSDT` spot pair | Binance `/api/v3/exchangeInfo` | 25 | monthly |
+| Commodities, gold | in code (`quant/universe.py`, gold table §4.5.1) | — | — | 13 + 9 | on request |
+
+- CSV columns: `symbol,provider_symbol,name`; one `backend/data/universe/MANIFEST.json` records per list `source`, `as_of`, `count`, `sha256` and `reviewed_by`. `symbol` is the canonical form (`BRK.B`); `provider_symbol` is what the provider needs (`BRK-B`, `THYAO.IS`, `BTCUSDT`).
+- Crypto list excludes stablecoins (USDT, USDC, …) and wrapped or staked duplicates (WBTC, stETH, …): their price is not a market view.
+- Update script (Agent 2): `python -m services.universe diff --list sp500 --input <downloaded file>` prints added and removed symbols and the new count; `--write` rewrites the CSV and the manifest. The script never pushes or seeds. A person reviews the diff, commits it on a branch, Agent 1 merges, and the release command's instrument sync applies it.
+- Sync rules: a new symbol is inserted as active; a removed symbol is set `is_active = false`, never deleted (ledgers reference it with RESTRICT). An inactive instrument that is on any watchlist or in any ledger keeps being refreshed and valued; it is only hidden from the category lists.
+- **Effect on today's universe (decision D10, COORDINATION §9):** of the 229 current US symbols, 168 are in the S&P 500 and **61 are not** (ADRs and others: ASML, TSM, NVO, SAP, SHOP, BABA, MSTR, …). Under the rule above they leave the market list but keep working for watchlists and ledgers. Today's BIST list has 119 symbols, so about 19 leave the BIST 100 list the same way.
+
 ---
 
 ## 5. Production database blockers (open)
