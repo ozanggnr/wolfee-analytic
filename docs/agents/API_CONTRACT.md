@@ -621,8 +621,9 @@ Follows §4 (decimal strings, ISO-8601 UTC, `{"detail"}` errors, pagination). Th
 
 ```
 GET /api/v1/market?category=<c>&q=<text>&sort=<s>&limit=<n>&offset=<n>
-  category  required: gold_tr | commodity | bist100 | sp500 | crypto        else 400
-  q         optional, 1–40 chars: symbol prefix or name substring; case- and accent-insensitive,
+  category  gold_tr | commodity | bist100 | sp500 | crypto; unknown value 400.
+            Required unless q is given; neither category nor q: 400
+  q         1–40 chars: symbol prefix or name substring; case- and accent-insensitive,
             Turkish İ/ı/I/i fold together ("cumhuriyet" finds "Cumhuriyet Altını")
   sort      symbol (default) | name | change_pct_desc | change_pct_asc   (nulls last)
   limit     1–200, default 50;  offset ≥ 0
@@ -633,13 +634,25 @@ GET /api/v1/market/categories
    label: "Turkish gold", "Commodities", "BIST 100", "S&P 500", "Crypto" (the UI may translate)
 ```
 
-Only `is_active` instruments are listed. Served from the cache tables; never calls a provider. Public rate limiter (§1.4). An empty category (cache still filling) is `200` with `items: []` and `as_of: null`, not an error.
+**Listing versus search (decision D10, user 2026-12-05):**
+
+| Request | Returns |
+|---------|---------|
+| `category` only | that category's **listed** instruments (`is_active`, i.e. in the current index list) |
+| `q` only | matches in **all five categories**, listed **and unlisted** |
+| `q` and `category` | matches in that category, listed and unlisted |
+
+"Unlisted" means an instrument that is not in its category's current list (DATABASE_CONTRACT §4.6), for example ASML or TSM after the S&P 500 list replaces today's US list. It stays findable through search so a user can still open it and add it to a watchlist or portfolio, and it is still refreshed and valued. Search order: exact symbol match, then symbol prefix, then name match; listed before unlisted within each group; then `sort`. `total` counts what the request matches. `/categories` counts listed instruments only.
+
+Served from the cache tables; never calls a provider. Public rate limiter (§1.4). An empty category (cache still filling) is `200` with `items: []` and `as_of: null`, not an error.
 
 ```
 MarketItem {
   symbol          string      canonical (DATABASE_CONTRACT §4.5.1), e.g. "THYAO", "BRK.B", "BTC", "CEYREK"
   name            string
   category        string
+  listed          boolean     false: not in the category's current index list (found by search only, D10);
+                              the UI says so, e.g. "Not in the S&P 500 list"
   currency        "TRY" | "USD" | "USDT" | …     currency of `price`
   quantity_unit   "share" | "unit" | "piece" | "gram" | "troy_oz" | "coin"
   price           decimal string | null   last price per quantity_unit; gold: the selling (satış) price

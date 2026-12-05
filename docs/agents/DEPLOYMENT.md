@@ -380,7 +380,7 @@ REQ-9 (Postgres test run) is updated by §8: migrations verified, API test fixtu
 
 ## 12. Capacity for the market-categories expansion (estimate 2026-12-05, Agent 1)
 
-Scope: about **650 instruments** (9 gold, 13 commodities, 100 BIST, ~503 S&P 500, 25 crypto; plus up to ~80 inactive symbols kept refreshed only while a watchlist or ledger uses them, DATABASE_CONTRACT §4.6) and **1 year** of daily history. These are estimates from the code and the schema, not measurements: `flyctl` could not be run from this session, so live memory was not read. Agent 2 measures after the first full refresh (below).
+Scope: about **650 instruments** (9 gold, 13 commodities, 100 BIST, ~503 S&P 500, 25 crypto; plus ~80 unlisted symbols that leave the index lists but stay searchable and refreshed, D10 and DATABASE_CONTRACT §4.6; about one more quote batch per refresh, already within the figures below) and **1 year** of daily history. These are estimates from the code and the schema, not measurements: `flyctl` could not be run from this session, so live memory was not read. Agent 2 measures after the first full refresh (below).
 
 ### 12.1 Database size
 
