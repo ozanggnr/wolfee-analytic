@@ -663,8 +663,9 @@ gold {
 crypto {
   price_usdt      decimal string | null
   price_try       decimal string | null
-  try_basis       "try_pair" | "usdt_try_rate" | null   "try_pair": Binance XXXTRY last price;
-                                          "usdt_try_rate": price_usdt × exchange_rates USDT/TRY; null: neither
+  try_basis       "try_pair" | "usdt_try_rate" | "usd_try_rate" | null   "try_pair": Binance XXXTRY last price;
+                                          "usdt_try_rate": price_usdt × exchange_rates USDT/TRY;
+                                          "usd_try_rate": yfinance USD fallback × USD/TRY (§8.1 rules); null: none
   usdt_try_rate   decimal string | null   the rate used when try_basis is "usdt_try_rate"
   high_24h, low_24h            decimal string | null    rolling 24 h, from /api/v3/ticker/24hr
   volume_24h                   decimal string | null    in coins

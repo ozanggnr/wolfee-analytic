@@ -375,3 +375,54 @@ Status:    CLOSED 2026-11-11 — fixed by Agent 2 on agent/backend 6170686 (arri
 ```
 
 REQ-9 (Postgres test run) is updated by §8: migrations verified, API test fixtures need to be made Postgres-safe.
+
+---
+
+## 12. Capacity for the market-categories expansion (estimate 2026-12-05, Agent 1)
+
+Scope: about **650 instruments** (9 gold, 13 commodities, 100 BIST, ~503 S&P 500, 25 crypto; plus up to ~80 inactive symbols kept refreshed only while a watchlist or ledger uses them, DATABASE_CONTRACT §4.6) and **1 year** of daily history. These are estimates from the code and the schema, not measurements: `flyctl` could not be run from this session, so live memory was not read. Agent 2 measures after the first full refresh (below).
+
+### 12.1 Database size
+
+| Table | Rows after 1 year | Size |
+|-------|-------------------|------|
+| `price_history` | 603 equities × 252 + 13 commodities × 252 + 25 crypto × 365 + 9 gold × ~250 ≈ **167,000** | ~160 bytes per row with NUMERIC(28,12) → ~27 MB heap + ~7 MB unique index ≈ **35 MB** |
+| `gold_price_snapshots` | 9 × 365 ≈ 3,300 | < 1 MB |
+| `stock_data`, `instruments`, `turkish_gold`, `exchange_rates` | ~650 each at most | < 2 MB |
+| ledger, watchlist, auth, `ai_insights` (lens rows: at most 4 per instrument per day viewed) | small | < 20 MB in year one |
+
+About **60 MB per year** with indexes and slack, ~250 MB after 5 years. The Fly Postgres volume (1 GB, DEPLOYMENT §5) is enough for years. The 1-year back-fill writes ~167,000 rows once.
+
+### 12.2 Memory on the app machine (512 MB today)
+
+| Item | Estimate |
+|------|----------|
+| Python, FastAPI, SQLAlchemy, pandas, numpy, yfinance loaded | 180–230 MB RSS (typical for this stack) |
+| Quote cache and per-request work for 650 instruments | < 10 MB |
+| History for indicators, **if processed per instrument or in chunks of ≤ 100** | 5–15 MB at a time |
+| The same history loaded all at once as `Decimal` rows (167,000 × ~200 B) | ~35 MB, plus pandas copies ≈ 70–100 MB (avoid) |
+| Excel export of a 500-row category (openpyxl) | 20–40 MB peak |
+| Lens computation (one instrument, ≤ 273 bars) | < 1 MB |
+
+Steady state **~250–300 MB**, peaks **~350–400 MB** with exports and refreshes overlapping. **512 MB is enough, on two conditions:** history and enrichment run in chunks (never all instruments in one DataFrame), and fetch concurrency stays at today's 4–6. Recommended cushion: `swap_size_mb = 512` under `[[vm]]` in `fly.toml` (Agent 1 change when REQ-43 merges). Move to 1 GB only if the measured peak passes ~420 MB or the logs show an OOM kill. The Postgres machine needs no change at this size.
+
+### 12.3 Daily upstream calls
+
+Schedules are today's (`workers.py`): refresh every 30 min while a market is open (BIST ~09:55–18:30 TR ≈ 18 refreshes; US ~09:25–16:30 ET ≈ 15; commodities ~23 h ≈ 47); crypto has no closing time (48 per day).
+
+| Source | Today's method, at 650 instruments | With batching (required, REQ-43) |
+|--------|-----------------------------------|----------------------------------|
+| yfinance quotes, S&P 500 | 503 × 15 ≈ 7,500 per-symbol requests | batches of ≤ 100 symbols: 6 × 15 ≈ **90** |
+| yfinance quotes, BIST 100 | 100 × 18 = 1,800 | 1 × 18 ≈ **18** |
+| yfinance quotes, commodities | 13 × 47 ≈ 610 | 1 × 47 ≈ **47** |
+| yfinance daily history | ~616 incremental per weekday (+ ~616 once for the back-fill) | same; batching optional |
+| Binance `/api/v3/ticker/24hr` (all 25 USDT pairs + their TRY pairs + `USDTTRY` in one call) | **48** (weight ≈ 80 each; the limit is 6,000 per minute) | — |
+| Binance `/api/v3/klines` daily | 25 per day (+ 25 once for 365 days) | — |
+| bigpara gold | ≈ 9 pages × ~30 active refreshes ≈ 270 (fewer if one page lists all types) | — |
+| TCMB XML | ≈ 30 | — |
+
+Per-symbol quotes would be about **10,000 Yahoo requests per weekday from one Fly IP**, which invites throttling (HTTP 429) and slows every refresh. With batching it is about **800 per weekday**, of which ~616 are the once-a-day history calls. Binance stays far below its limits. No source needs an API key.
+
+### 12.4 Checks after REQ-43 lands (Agent 2 reports)
+
+`/sys/fs/cgroup/memory.peak` on the machine after the first full refresh and after an S&P 500 export; refresh duration per category; count of upstream requests in one refresh (log line); any 429 from Yahoo.
