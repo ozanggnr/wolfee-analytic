@@ -85,6 +85,9 @@ The backend currently uses flat modules imported by bare name (`from database im
 | `backend/repositories/` | Agent 2 | Data access for new tables |
 | `backend/quant/` | Agent 3 | Pure, deterministic functions: holdings from transactions, cost basis, realised/unrealised P/L, FX conversion, risk metrics, indicators. No DB, no HTTP, no LLM |
 | `backend/ai/` | Agent 3 | Prompt templates, input assembly from verified data, output guardrails, provider client |
+| `backend/ai/skills/**` | Agent 3 | Vendored investorskills method files (MIT), added by Agent 1 2026-12-05. Reference only, never loaded at runtime. Change only by re-vendoring a pinned commit as `PROVENANCE.md` says |
+| `backend/data/universe/**` | Agent 2 | Reviewed instrument lists (BIST 100, S&P 500, crypto) and `MANIFEST.json` (DATABASE_CONTRACT §4.6). Agent 1 reviews every list diff |
+| `backend/quant/lenses/` | Agent 3 | Investor lens rules (API_CONTRACT §8.3). Pure functions over daily bars |
 | `backend/tests/quant/`, `backend/tests/ai/` | Agent 3 | |
 | `backend/tests/api/`, `backend/tests/services/` | Agent 2 | |
 | `frontend/js/**` new modules | Agent 4 | |

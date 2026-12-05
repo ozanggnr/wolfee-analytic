@@ -125,6 +125,8 @@ Existing response shapes listed in API_CONTRACT §2 are frozen: fields may be ad
 | D7 | Location of the "Trader Skill" referenced in CLAUDE.md — not found in the repository or in the local skills directory | IMPLEMENTATION_STATUS §6 |
 | D8 | ~~Inspect the production database~~ — **RESOLVED 2026-11-11: production moves to Fly.io and starts with an empty database; Railway data is disposable; no export or baseline stamp** | DEPLOYMENT.md |
 | D9 | Whether `/api/refresh` and `/api/export/{period}` should require authentication | IMPLEMENTATION_STATUS §5 (R5) |
+| D5r | ~~AI views on instruments~~ — **DECIDED by the user 2026-12-05 (D5 revised):** the AI may give a view only through four named methods from questflowai/investorskills (MIT): darvas-box, turtle-trading, seykota-systematic-trend, minervini-vcp. Code computes facts and the stance; the model never invents numbers; every reason cites a computed fact; no personal position sizing; no guaranteed-return wording; disclaimer and provenance stay. Value and fundamental lenses stay out until a fundamentals source exists — REQ-44, REQ-46, REQ-47 | API_CONTRACT §8.2–§8.3, backend/ai/skills/PROVENANCE.md |
+| D10 | Market categories replace the TR/Global switch (user, 2026-12-05). **Open, Agent 1 default applied unless the user says otherwise:** the 61 current US symbols outside the S&P 500 and the ~19 BIST symbols outside the BIST 100 become inactive (hidden from lists, still refreshed and valued while a watchlist or ledger uses them). Alternative: keep them in an extra category | DATABASE_CONTRACT §4.6 |
 
 Decision status after the first branch review (2026-11-11). Every one of D2–D9 is still open:
 
@@ -191,6 +193,7 @@ Merged on 2026-11-16 (user instruction, order quant-ai → backend → frontend)
 - `agent/quant-ai` `f8bef1d` → `6fbb26d` (REQ-35); `agent/backend` `cf440a2` → `7bf4d6b` (REQ-36, REQ-33); `agent/frontend` `ee33aee` → `dd08370` (REQ-32, REQ-34, REQ-37; assets v=16.2). REQ-32 to REQ-37 are DONE.
 - Final verification and the deploy sequence: TESTING.md §5, DEPLOYMENT.md §2.1 and §10. New: REQ-38 (Agent 2, drop the DISCLAIMER import fallback), REQ-39 (Agent 2, client IP from `Fly-Client-IP`, DEPLOYMENT §2.1 D6), REQ-40 (Agent 4, stale CAPTCHA comment).
 - 2026-11-16: deploys move to GitHub Actions on push to `main` (user). Merged `agent/backend` `c238476` → `c9aff26` (REQ-38, REQ-39) and `agent/frontend` `0475bc8` → `3a75e0a` (REQ-40). Dockerfile without `--proxy-headers` / `--forwarded-allow-ips=*` (`037077d`), `.github/workflows/deploy.yml` (`d90f9d9`), `.gitignore` hardened (`2762671`). New REQ-41 (Agent 2, low).
+- 2026-12-05: market categories (gold_tr, commodity, bist100, sp500, crypto) and investor lenses planned (user). Vendored four investorskills folders at `2844d78` (`9ec3f3c`, review `c64b7e5`); DATABASE_CONTRACT §4.5 migration **approved for Agent 2**, §4.6 universe lists; API_CONTRACT §8; DEPLOYMENT §12 capacity. New REQ-42…REQ-47. Nothing pushed.
 - 2026-11-16 (live incident, user-approved): the Fly app is `wolfee-analytic` (not `wolfee-analytics`); renamed in fly.toml, the workflow and docs. `POST /api/auth/register` returned 500: `backend/database.py` (Agent 2's file) forced asyncpg `ssl="require"` whenever the URL had any `sslmode`, and Fly's `sslmode=disable` URL then reset the TLS handshake; fixed by Agent 1 to pass the URL's own sslmode (tests in `backend/tests/test_database_ssl.py`). Also the database had no tables: it was attached after the first deploy, so the release command had run without it. Agent 2: please review the change in `database.py` and `alembic/env.py`.
 
 Branch naming in practice is `agent/backend`, `agent/quant-ai` and `agent/frontend`, cut from `main` with no `integration` branch yet. §2 is updated when the user decides whether `integration` is still wanted.
@@ -720,4 +723,98 @@ Needs:     (a) auth_routes.get_csrf_token sets the CSRF cookie with secure=(requ
 Why:       (a) cookie flag and double Set-Cookie; (b) log noise; (c) the old trust-all flags
 Blocking:  no — the middleware already sets a Secure cookie when COOKIE_SECURE=true (fly.toml)
 Status:    open
+
+ID:        REQ-42
+From:      Agent 1 (market categories plan, 2026-12-05)
+To:        Agent 2
+Needs:     The approved migration in DATABASE_CONTRACT §4.5 (one revision on e4a8c2f6b1d3:
+           instruments.category and quantity_unit with back-fill and CHECKs, currency and price
+           widening, price_history widening, gold_price_snapshots, exchange_rates.source), with the
+           §4.5.6 tests. Then the universe files and script of §4.6: backend/data/universe/
+           {bist100,sp500,crypto}.csv + MANIFEST.json built from the named sources, the
+           `services.universe diff` script, and the instrument sync extended for categories,
+           gold (§4.5.1 table) and crypto, with deactivation instead of deletion. Report the symbol
+           collisions across categories and the exact list of instruments that become inactive.
+Why:       Every other request in this feature depends on the schema and the universe
+Blocking:  yes, for REQ-43 to REQ-47
+Status:    open
+
+ID:        REQ-43
+From:      Agent 1 (market categories plan, 2026-12-05)
+To:        Agent 3 (provider clients, backend/data_sources/**) and Agent 2 (scheduling, storage)
+Needs:     Agent 3: (a) a batched yfinance quote fetch, <= 100 symbols per request (DEPLOYMENT
+           §12.3); (b) a Binance client for the keyless public market data at
+           https://data-api.binance.vision: /api/v3/ticker/24hr for all pairs in one call and
+           /api/v3/klines 1d (UTC days, the unfinished candle dropped), plus the yfinance BTC-USD
+           style fallback returning USD, never USDT; (c) bigpara parsing for the four new gold types
+           (confirm the pages exist first). Pure fetch-and-parse functions, no DB.
+           Agent 2: (d) workers refresh from active instruments (plus inactive ones in use on a
+           watchlist or in a ledger), not from the quant.universe lists, which stay only for the
+           legacy §1.5 routing; crypto every interval all week; USDT/TRY into exchange_rates with
+           source; (e) gold_price_snapshots upsert and the completed-day price_history row (close =
+           buying price); crypto klines into price_history; (f) history and enrichment in chunks;
+           measure and report the DEPLOYMENT §12.4 checks.
+Why:       ~10,000 Yahoo requests per weekday otherwise; crypto and gold data
+Blocking:  yes, for real data in REQ-44, REQ-46 and REQ-47
+Status:    open (after REQ-42)
+
+ID:        REQ-44
+From:      Agent 1 (market categories plan, 2026-12-05)
+To:        Agent 2
+Needs:     GET /api/v1/market and /api/v1/market/categories exactly as API_CONTRACT §8.1 (Pydantic
+           schemas, decimal strings, pagination, accent- and Turkish-case-insensitive search,
+           freshness rule, crypto fallback labelling). The route for GET /api/ai/lens/{symbol}
+           (§8.2: 400/404/409/422, AI rate limit, caching in ai_insights as 'lens:<name>',
+           generation once under concurrency) calling Agent 3's builder via asyncio.to_thread.
+           Tests including a Postgres run.
+Why:       The sidebar UI and the lens panel need these
+Blocking:  yes, for REQ-47
+Status:    open (after REQ-42; lens route after REQ-46)
+
+ID:        REQ-45
+From:      Agent 1 (market categories plan, 2026-12-05)
+To:        Agent 2 (API) and Agent 3 (valuation)
+Needs:     Crypto and gold in portfolios as API_CONTRACT §8.4: quantity rules per quantity_unit
+           (whole pieces, 3-decimal grams, 8-decimal coins), price with 12 decimals, USDT as a
+           trade currency (crypto only), DIVIDEND/SPLIT rejected for crypto and gold. Agent 3:
+           quant.valuation accepts 3–5 letter codes, gold marked at the buying price, crypto at
+           price_usdt × USDT/TRY or missing_fx_rate, holdings rows carry quantity_unit and
+           price_basis. Ledger arithmetic stays Decimal and deterministic.
+Why:       Users hold gold coins and crypto
+Blocking:  no
+Status:    open (after REQ-42)
+
+ID:        REQ-46
+From:      Agent 1 (market categories plan, 2026-12-05)
+To:        Agent 3
+Needs:     Investor lenses (D5 revised). (a) backend/quant/lenses/: the four lenses with the fixed
+           parameters, facts, stance rules and applicability of API_CONTRACT §8.3, pure functions
+           over DailyClose bars, with tests on synthetic series for every stance and for
+           insufficient data (the Minervini swing rule defined and tested). (b) backend/ai/lenses.py:
+           fixed method summaries and stance labels, template text for every item, the model only
+           rephrasing item text; find_violations extended per item (numbers must match a cited
+           fact; the §8.2 rule 3 word list, including "stop" and "target" as instructions; no
+           sizing). (c) Use backend/ai/skills/** as reference only; never load or send it.
+           Read backend/ai/skills/PROVENANCE.md first: it lists what must not be carried over.
+Why:       The user's decision D5 revised, 2026-12-05
+Blocking:  yes, for the lens route (REQ-44) and the lens panel (REQ-47)
+Status:    open
+
+ID:        REQ-47
+From:      Agent 1 (market categories plan, 2026-12-05)
+To:        Agent 4
+Needs:     (a) Replace the TR/Global switch with a collapsible left sidebar (drawer below 1200 px,
+           matching the tab-bar breakpoint) listing the five categories from
+           /api/v1/market/categories with counts; each category page uses /api/v1/market with
+           search and paging. (b) Gold table: buy and sell per item with the unit (adet / gram /
+           ons). (c) Crypto rows: USDT price, TRY price with its basis, 24 h change labelled as
+           rolling 24 h. (d) Every price shows as_of and a freshness label; null shows "Not
+           available". (e) Lens panel in the instrument modal: lens picker limited to applicable
+           lenses, stance label, reasons with their cited facts shown next to them, what would
+           change, risks, missing inputs, disclaimer always visible, generated_by and times in local
+           time; all text as plain text. (f) Ledger form: quantity step and validation by
+           quantity_unit, USDT allowed for crypto. Decimal strings displayed as returned.
+Why:       New market navigation and lenses
+Blocking:  no
+Status:    open (after REQ-44; lens panel after the lens route)
 ```
