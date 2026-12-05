@@ -610,3 +610,142 @@ Semantics the adapter must respect:
 - Symbols typed by the user are checked with `isValidSymbol()`, the §1.5 pattern, before any request. In URLs they are wrapped in `encodeURIComponent`.
 - Existing classic scripts reach the helpers through `window.WolfeeSafe`, set by the module `js/core/globals.js`. New code imports `safe-html.js` directly.
 - Financial figures for real portfolios are displayed exactly as the API returns them, as decimal strings. The frontend does no portfolio arithmetic (TEAM_STRUCTURE H10).
+
+---
+
+## 8. Market categories, crypto, gold and investor lenses (PROPOSED 2026-12-05 by Agent 1 — fixed for REQ-42…REQ-47)
+
+Follows §4 (decimal strings, ISO-8601 UTC, `{"detail"}` errors, pagination). The frozen endpoints in §2 keep their shapes; the frontend moves to §8.1 and drops the TR/Global switch. Schema: DATABASE_CONTRACT §4.5, lists §4.6.
+
+### 8.1 `GET /api/v1/market` and `GET /api/v1/market/categories` — Agent 2 (no session)
+
+```
+GET /api/v1/market?category=<c>&q=<text>&sort=<s>&limit=<n>&offset=<n>
+  category  required: gold_tr | commodity | bist100 | sp500 | crypto        else 400
+  q         optional, 1–40 chars: symbol prefix or name substring; case- and accent-insensitive,
+            Turkish İ/ı/I/i fold together ("cumhuriyet" finds "Cumhuriyet Altını")
+  sort      symbol (default) | name | change_pct_desc | change_pct_asc   (nulls last)
+  limit     1–200, default 50;  offset ≥ 0
+→ 200 { "items": [MarketItem], "total", "limit", "offset", "category", "as_of": ISO | null }
+
+GET /api/v1/market/categories
+→ 200 { "items": [ { "category", "label", "count", "as_of": ISO | null } ] }   order: gold_tr, commodity, bist100, sp500, crypto
+   label: "Turkish gold", "Commodities", "BIST 100", "S&P 500", "Crypto" (the UI may translate)
+```
+
+Only `is_active` instruments are listed. Served from the cache tables; never calls a provider. Public rate limiter (§1.4). An empty category (cache still filling) is `200` with `items: []` and `as_of: null`, not an error.
+
+```
+MarketItem {
+  symbol          string      canonical (DATABASE_CONTRACT §4.5.1), e.g. "THYAO", "BRK.B", "BTC", "CEYREK"
+  name            string
+  category        string
+  currency        "TRY" | "USD" | "USDT" | …     currency of `price`
+  quantity_unit   "share" | "unit" | "piece" | "gram" | "troy_oz" | "coin"
+  price           decimal string | null   last price per quantity_unit; gold: the selling (satış) price
+  change_pct      decimal string | null   percent, e.g. "1.25"; null = unknown, never 0
+  as_of           ISO-8601 UTC | null     time of the quote at the source, else fetch time
+  freshness       "realtime" | "delayed" | "end_of_day" | "stale"
+  source          "yfinance" | "binance" | "bigpara" | …
+  equity | null   for bist100, sp500, commodity: the §2.2 Stock indicator fields as decimal strings
+                  { volume, day_high, day_low, open, previous_close, rsi, ma_20, volatility,
+                    volatility_pct, indicators_as_of, indicator_method, prediction }
+  gold   | null   for gold_tr (below)
+  crypto | null   for crypto (below)
+}
+gold {
+  buy             decimal string          alış: what a dealer pays (used to value holdings, §8.4)
+  sell            decimal string          satış: what a buyer pays
+  change_pct      decimal string | null
+  unit            "piece" | "gram" | "troy_oz"
+  currency        "TRY" | "USD"
+}
+crypto {
+  price_usdt      decimal string | null
+  price_try       decimal string | null
+  try_basis       "try_pair" | "usdt_try_rate" | null   "try_pair": Binance XXXTRY last price;
+                                          "usdt_try_rate": price_usdt × exchange_rates USDT/TRY; null: neither
+  usdt_try_rate   decimal string | null   the rate used when try_basis is "usdt_try_rate"
+  high_24h, low_24h            decimal string | null    rolling 24 h, from /api/v3/ticker/24hr
+  volume_24h                   decimal string | null    in coins
+  quote_volume_24h             decimal string | null    in USDT
+  change_pct_basis             "rolling_24h"            crypto change is 24 h rolling, not since a daily close
+}
+```
+
+Rules:
+
+- **Freshness.** `binance` quotes are `realtime` at fetch; yfinance and bigpara are `delayed`; daily-close-only values are `end_of_day`. Any quote older than 2 × the refresh interval for its market while that market is open is `stale`. The UI shows `as_of` next to every price.
+- **Crypto fallback.** When Binance fails, the yfinance quote (`BTC-USD`) is used with `currency: "USD"`, `source: "yfinance"`, `price_usdt: null`, and `price_try` only through USD/TRY with `try_basis: "usd_try_rate"`. USD is never relabelled as USDT.
+- **Gold `price`** is the selling price so the list shows what a buyer pays; `gold.buy` and `gold.sell` are both always shown.
+- Symbols in §8 are resolved through `instruments`, **not** the §1.5 ".IS unless global" rule. The §1.5 pattern still validates them.
+
+### 8.2 `GET /api/ai/lens/{symbol}?lens=<name>[&category=<c>]` — maths and text by Agent 3, route by Agent 2 (no session)
+
+`lens`: `darvas-box` | `turtle-trading` | `seykota-systematic-trend` | `minervini-vcp`. Any other value `400`. Unknown symbol `404`. Symbol active in two categories without `category`: `409 {"detail": {"code": "ambiguous_symbol", "categories": [...]}}`. Lens not applicable to the category (§8.3): `422 {"detail": {"code": "lens_not_applicable", "lens", "category"}}`. AI rate limit as `/api/ai/analyze`.
+
+```
+200 {
+  "symbol": "THYAO", "category": "bist100",
+  "lens": "darvas-box",
+  "method": { "name": "Darvas Box", "summary": string (fixed text from backend/ai, not the model),
+              "source": "questflowai/investorskills@2844d78, MIT" },
+  "stance": "aligned" | "mixed" | "not_aligned" | "insufficient_data",
+  "stance_label": string,         fixed text per lens and stance, e.g. "Price is above the 20-session range"
+  "facts": [ { "id": "box_high_20", "label": "Highest high, last 20 sessions", "value": "312.50",
+               "unit": "TRY" | "%" | "sessions" | null, "as_of": "YYYY-MM-DD" } ],
+  "reasons":           [ { "text": string, "fact_refs": ["box_high_20", "close"] } ],   1–5 items
+  "what_would_change": [ { "text": string, "fact_refs": [...] } ],                       0–3 items
+  "risks":             [ { "text": string, "fact_refs": [...] } ],                       1–3 items; may cite none
+  "missing": [ string ],          inputs the method wants that Wolfee lacks, e.g. "Earnings growth"
+  "generated_by": "gemini-… | template",
+  "generated_at": ISO-8601 UTC, "inputs_as_of": ISO-8601 UTC | null,
+  "is_fallback": boolean,
+  "disclaimer": string
+}
+```
+
+Rules (D5 revised, COORDINATION §9):
+
+1. **Code decides, the model words.** `facts`, `stance`, `stance_label`, the reason, change and risk *items* and their `fact_refs` are computed by deterministic code (Agent 3, `backend/quant/lenses/` and `backend/ai/lenses.py`). The model may only rephrase each item's `text`. It cannot add, drop or reorder items, change a stance, or introduce a number.
+2. **Every reason cites a fact.** Each `reasons[].fact_refs` is non-empty and every id exists in `facts`. Every number in an item's text must equal (after formatting) a value of a fact it cites; `find_violations` checks this **per item**. Any violation, provider error or missing item → the whole response is the template (`is_fallback: true`).
+3. **Words.** Stances are descriptive. Never: buy, sell, enter, add, accumulate, take profit, target, stop (as an instruction), "breakout buy", guaranteed or certain returns, position size, share of a portfolio, leverage. A computed level may be stated as a fact ("the 20-session high is 312.50"), never as an action ("buy above 312.50"). `what_would_change` describes data, e.g. "A daily close above the 20-session high (312.50) would change this to aligned".
+4. **No personal data.** The lens never reads a user's holdings, cash or risk budget; it is the same for every viewer. No sizing, no Turtle units, no "portfolio heat".
+5. **Insufficient data.** If a required fact is missing, `stance` is `insufficient_data`, the missing input is named in `missing`, and no model call is made.
+6. **Provenance and disclaimer** as in §2.4. The vendored `backend/ai/skills/**` files are never sent to the model (PROVENANCE.md).
+7. **Caching.** One generation per `(instrument, lens, inputs_as_of date)`, stored in `ai_insights` with `insight_type = 'lens:<lens>'`, `symbol`, the full JSON body in `insight_text` and the §4.4 provenance columns (no DDL). Concurrent first requests generate once.
+
+### 8.3 Lens definitions and where they apply — Agent 3
+
+Fixed parameters, so results are reproducible and testable. Daily completed bars from `price_history`. "Close" is the latest stored close.
+
+| Lens | Categories | Minimum closes | Facts (ids) | `aligned` when | `not_aligned` when |
+|------|------------|----------------|-------------|----------------|--------------------|
+| `darvas-box` | bist100, sp500 | 252 | `close`, `high_252` (52-week high), `pct_from_high_252`, `box_high_20`, `box_low_20` (highest high / lowest low of the 20 sessions **before** the latest), `box_depth_pct`, `volume_ratio_50` (latest volume ÷ 50-session average) | close within 5 % of `high_252` **and** close > `box_high_20` **and** `volume_ratio_50` ≥ 1.5 | close < `box_low_20`, or close more than 25 % below `high_252` |
+| `turtle-trading` | all five | 56 | `close`, `donchian_high_20`, `donchian_low_20`, `donchian_high_55`, `donchian_low_55` (prior sessions, excluding the latest), `exit_low_10`, `atr_20` (Wilder; needs high/low) | close > `donchian_high_20` or > `donchian_high_55` | close < `exit_low_10` |
+| `seykota-systematic-trend` | all five | 220 | `close`, `sma_50`, `sma_200`, `sma_200_slope_20` (% change of `sma_200` over 20 sessions), `volatility_20_annualised` | close > `sma_50` > `sma_200` **and** `sma_200_slope_20` > 0 | close < `sma_50` < `sma_200` **and** slope < 0 |
+| `minervini-vcp` | bist100, sp500 | 273 | Trend Template: `close`, `sma_50`, `sma_150`, `sma_200`, `sma_200_slope_21`, `low_252`, `high_252`; contractions: `pullback_depths_60` (successive swing pullbacks over 60 sessions, deterministic swing rule fixed by Agent 3 with tests), `volume_ratio_10_50` | all 7 Trend Template checks pass (close > sma_150 and sma_200; sma_150 > sma_200; slope > 0; sma_50 > sma_150 > sma_200; close > sma_50; close ≥ 1.30 × low_252; close ≥ 0.75 × high_252) **and** each pullback shallower than the one before | 3 or more Trend Template checks fail |
+
+- Otherwise `mixed`. Below the minimum closes, or a required fact null (for example `atr_20` without high/low): `insufficient_data` for that lens. `atr_20` is reported but not required for the Turtle stance.
+- Not available, always listed in `missing` where the method asks for it: earnings and sales growth (Minervini), relative strength versus a benchmark or industry (Darvas, Minervini) until benchmark history exists, backtests (Seykota), portfolio heat and unit sizing (Turtle, Seykota; excluded on purpose).
+- Gold has close-only history built from snapshots (DATABASE_CONTRACT §4.5.3), so its lenses stay `insufficient_data` for months. Crypto days are UTC days.
+- Value and fundamental lenses are out of scope until a fundamentals source exists.
+
+### 8.4 Portfolios: crypto and gold — Agent 2 (API), Agent 3 (valuation)
+
+Extends §5.1.1 and §5.2.1; no new endpoints.
+
+| `quantity_unit` | Quantity rule on BUY / SELL | `price` means |
+|-----------------|-----------------------------|---------------|
+| `share` | as today (> 0, up to 8 decimals) | per share |
+| `unit` (commodities) | as today | per unit |
+| `piece` (gold coins) | **whole number** ≥ 1, else `422` "Gold coins are recorded in whole pieces." | per piece |
+| `gram` (gram altın, 22-ayar bilezik) | > 0, up to **3** decimals | per gram |
+| `troy_oz` (ons) | > 0, up to 8 decimals | per troy ounce |
+| `coin` (crypto) | > 0, up to **8** decimals | per coin |
+
+- `price` accepts up to **12** decimals (DATABASE_CONTRACT §4.5.2); `MoneyIn` for price becomes `max_digits=28, decimal_places=12`. `fee` is unchanged.
+- Trade `currency`: `TRY`, `USD`, `EUR`, `GBP`, or `USDT` (crypto only). `fx_rate_to_base` is required when the currency is not `TRY`, as today.
+- **Valuation:** crypto is marked at `price_usdt` and converted with `USDT/TRY` from `exchange_rates`; without it the position is `missing_fx_rate` (D3). Gold is marked at the latest **buying** (alış) price, ons converted with `USD/TRY`. Holdings rows gain `quantity_unit` and, for gold, `"price_basis": "buy"`; other rows `"price_basis": "last"`.
+- `quant.valuation` accepts 3- to 5-letter currency codes (`USDT`); everything else stays deterministic Decimal arithmetic.
+- DIVIDEND and SPLIT are rejected for `crypto` and `gold_tr` instruments (`422`).
