@@ -157,13 +157,6 @@ def test_insufficient_history_names_what_is_missing():
     assert body["reasons"][0]["text"] == "251 daily sessions are stored; this method uses at least 252."
 
 
-def test_gold_turtle_is_insufficient_and_says_high_low_is_missing():
-    body = respond("turtle-trading", "gold_tr", closes_only([3000 + i for i in range(300)]))
-
-    assert any("needs high, low or volume data" in entry for entry in body["missing"])
-    assert body["reasons"][0]["fact_refs"] == ["sessions_stored"]
-
-
 def test_minervini_facts_include_each_pullback_and_the_check_count():
     body = respond("minervini-vcp", "sp500", vcp(), currency="USD")
 
@@ -339,3 +332,63 @@ def test_vendored_skill_files_are_never_loaded_or_sent():
     prompt = build_lens_prompt(result, facts, (*reasons, *changes, *risks))
     assert "Buy Breakout" in skill and "Buy Breakout" not in prompt
     assert not any(line.strip() in prompt for line in skill.splitlines() if len(line.strip()) > 30)
+
+
+# ----------------------------------------------------------------------------- REQ-48: Turtle on gold
+
+NOT_AVAILABLE_LABEL = "Not available for this asset: needs daily highs and lows"
+
+
+def gold_turtle(history, generate=None):
+    return lens_response(compute_lens("turtle-trading", history), symbol="GRAM", category="gold_tr",
+                         currency="TRY", now=NOW, generate=generate)
+
+
+def test_turtle_on_gold_is_not_available_never_not_enough_history():
+    generate = model(["unused"])
+    body = gold_turtle(closes_only([3000 + i for i in range(300)]), generate)
+
+    assert (body["stance"], body["stance_label"]) == ("insufficient_data", NOT_AVAILABLE_LABEL)
+    assert body["missing"] == [NOT_AVAILABLE_LABEL, "Portfolio heat and unit sizing (left out on purpose)"]
+    assert body["reasons"] == [{"text": "The 300 stored sessions for this asset have closing prices only; "
+                                        "this method uses daily highs and lows.", "fact_refs": ["sessions_stored"]}]
+    assert body["what_would_change"] == []
+    assert len(body["risks"]) == 1 and body["risks"][0]["fact_refs"] == []
+    assert [(f["id"], f["value"]) for f in body["facts"]] == [
+        ("sessions_stored", "300"), ("sessions_required", "56"), ("close", "3299.00")]
+    assert (body["generated_by"], body["is_fallback"]) == ("template", True)
+    assert generate.calls == []
+    assert validate_lens_response(body) == ()
+
+
+@pytest.mark.parametrize("history", [[], closes_only([3000 + i for i in range(10)]),
+                                     banded([D(3000) + i for i in range(300)])])
+def test_turtle_on_gold_shows_no_channel_whatever_history_is_stored(history):
+    body = gold_turtle(history, model(["unused"]))
+    assert body["stance_label"] == NOT_AVAILABLE_LABEL and body["what_would_change"] == []
+    assert {f["id"] for f in body["facts"]} <= {"sessions_stored", "sessions_required", "close"}
+    assert not any("Price history" in line for line in body["missing"])
+
+
+def test_channels_are_never_built_from_closes():
+    result = compute_lens("turtle-trading", closes_only([3000 + i for i in range(300)]))
+    assert all(result.features[k] is None for k in result.features if k != "close")
+
+
+def test_turtle_on_a_commodity_with_highs_and_lows_is_unchanged():
+    body = lens_response(compute_lens("turtle-trading", turtle(("102", "102.5", "100"))), symbol="GC=F",
+                         category="commodity", currency="USD", now=NOW)
+    assert (body["stance"], body["stance_label"]) == ("aligned", "Close is above the prior 20- or 55-session high")
+    short = lens_response(compute_lens("turtle-trading", turtle(("102", "102.5", "100"), sessions=20)),
+                          symbol="GC=F", category="commodity", currency="USD", now=NOW)
+    assert short["stance_label"] == "Not enough price history for the Turtle Trading view"
+    assert short["what_would_change"][0]["text"] == "The view can be formed once 56 daily sessions are stored."
+
+
+def test_the_check_rejects_a_gold_turtle_body_without_the_not_available_shape():
+    body = gold_turtle(closes_only([3000 + i for i in range(300)]))
+    assert validate_lens_response({**body, "stance_label": "Not enough price history for the Turtle Trading view"}) \
+        == ("invalid_stance",)
+    assert validate_lens_response({**body, "stance": "aligned",
+                                   "stance_label": "Close is above the prior 20- or 55-session high"}) \
+        == ("invalid_stance",)
