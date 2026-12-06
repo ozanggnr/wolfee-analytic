@@ -192,7 +192,7 @@ async def get_quick_market_data(background_tasks: BackgroundTasks):
     try:
         async with AsyncSessionLocal() as session:
             result = await session.execute(
-                select(StockData).order_by(StockData.market_type, StockData.symbol)
+                _card_rows().order_by(StockData.market_type, StockData.symbol)
             )
             stocks = result.scalars().all()
 
@@ -220,7 +220,7 @@ async def get_full_market_data():
     try:
         async with AsyncSessionLocal() as session:
             result = await session.execute(
-                select(StockData).order_by(StockData.market_type, StockData.symbol)
+                _card_rows().order_by(StockData.market_type, StockData.symbol)
             )
             stocks = result.scalars().all()
             return {"stocks": _deduplicate_stocks(stocks)}
@@ -437,7 +437,7 @@ async def get_opportunities():
     """Returns buy opportunities from DB."""
     try:
         async with AsyncSessionLocal() as session:
-            result = await session.execute(select(StockData))
+            result = await session.execute(_card_rows())
             stocks = result.scalars().all()
             stock_list = _deduplicate_stocks(stocks)
             opps = get_market_opportunities(cached_data=stock_list)
@@ -483,7 +483,7 @@ async def get_insight():
             if stored is not None:
                 return stored
             async with AsyncSessionLocal() as session:
-                stocks = (await session.execute(select(StockData))).scalars().all()
+                stocks = (await session.execute(_card_rows())).scalars().all()
             counts = insight_readiness.coverage((s.market_type, s.symbol) for s in stocks)
             if not insight_readiness.is_ready(counts):
                 return ai_insight_service.market_placeholder(loading=True)
@@ -827,6 +827,11 @@ if os.path.exists(frontend_path):
 # The card dict lives in services.market_display so the workers' AI insight uses the
 # same rows as the routes.
 _stock_to_dict = stock_card
+
+
+def _card_rows():
+    """The legacy card endpoints' rows: crypto (REQ-43) is served by /api/v1/market only."""
+    return select(StockData).where(StockData.market_type != "CRYPTO")
 
 
 def _deduplicate_stocks(stocks: list[StockData]) -> list[dict]:

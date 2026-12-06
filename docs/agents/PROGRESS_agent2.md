@@ -17,7 +17,17 @@ Target ~7,000 Yahoo requests per weekday.
       official constituent file from the user (`python -m services.universe diff --list bist100 --input <file> --write`).
       Until then BIST keeps today's 119 listed. Unlisted: 61 US (exact list: `python -m services.universe report`).
       Collision: GRAM (crypto Toncoin / gold gram altın).
-- [ ] 2. Workers: crypto (Binance), gold (snapshots + daily history row), Yahoo schedule.
+- [x] 2. REQ-43 d–f: `services/refresh_schedule.py` (pure schedule + budget), `services/market_refresh.py`
+      (Yahoo via `yf_batch`, crypto via Binance, gold snapshots + one `bigpara_snapshot` history row per
+      finished Istanbul day at the buy price), `workers.run_tick` every 5 min replaces the 30-min loop
+      (REFRESH_INTERVAL_MINUTES now unused). Close-of-day refresh upserts the last 10 days of bars (no
+      separate history requests). Crypto rows: `stock_data` market_type `CRYPTO`, keyed by pair, exact
+      decimals in `extra_data`; USDT/TRY → `exchange_rates` (source `binance`); yfinance fallback in USD
+      at most every 15 min, never writes USDT/TRY. Unlisted symbols dropped after 30 days without a quote
+      unless held/watched. Legacy card endpoints exclude CRYPTO. Budget per weekday (from the code):
+      US 7 hourly + close × 564 = 4,512; BIST 16 + close × 100 + 8 + close × 19 = 1,871; commodities
+      46 + close × 13 = 611; total 6,994 + held symbols (19 US / 16 BIST / 46 commodity extra ticks each).
+      For Agent 1: Fly `min_machines_running = 0` stops the machine when idle, so no tick runs then.
 - [ ] 3. History backfill command (resumable, chunked).
 - [ ] 4. /api/v1/market, /categories; portfolio crypto/gold.
 - [ ] 5. /api/ai/lens/{symbol}.

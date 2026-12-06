@@ -2,7 +2,7 @@ import os
 import asyncio
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Optional
 from sqlalchemy import select, delete, func, desc
@@ -410,7 +410,8 @@ async def refresh_ai_insight(force: bool = False) -> bool:
                         logger.info(f"ℹ️ AI insight is fresh ({age_hours:.1f}h old < {AI_INSIGHT_CACHE_HOURS}h) — skipping regeneration.")
                         return True
 
-            stocks = (await session.execute(select(StockData))).scalars().all()
+            stocks = (await session.execute(
+                select(StockData).where(StockData.market_type != "CRYPTO"))).scalars().all()
 
         # REQ-20: never build (or store) an insight from an empty or partial cache.
         counts = insight_readiness.coverage((s.market_type, s.symbol) for s in stocks)
@@ -506,22 +507,216 @@ async def _upsert_stock(session, data: dict):
         )
         session.add(stock)
 
+# ---------------------------------------------------------------- scheduled refresh (REQ-43)
+async def _instruments(category: str):
+    from models import Instrument
+
+    async with AsyncSessionLocal() as session:
+        return (await session.scalars(select(Instrument).where(Instrument.category == category)
+                                      .order_by(Instrument.symbol))).all()
+
+
+async def _has_quotes(market_type: str) -> bool:
+    async with AsyncSessionLocal() as session:
+        return bool((await session.execute(
+            select(func.count(StockData.id)).where(StockData.market_type == market_type))).scalar())
+
+
+async def refresh_market(market, due, now: Optional[datetime] = None):
+    """One Yahoo refresh of ``market`` for the ``due`` groups (refresh_schedule).
+
+    The close-of-day refresh reads the last days' bars, upserts them into price_history
+    and takes the quote from the last bar; the others read intraday quotes. Network
+    first, then one write transaction under the lock.
+    """
+    from services import market_refresh
+
+    now = now or datetime.now(timezone.utc)
+    started = time.monotonic()
+    async with AsyncSessionLocal() as session:
+        groups = await market_refresh.refresh_groups(session, market.category, market.market_type, now)
+    instruments = market_refresh.select_instruments(groups, due)
+    if not instruments:
+        return market_refresh.RefreshResult(market.name, 0, 0, 0.0)
+
+    bars = {}
+    if "close" in due:
+        bars = await market_refresh.fetch_close_of_day(instruments, now.astimezone(market.tz).date())
+        quotes = market_refresh.quotes_from_bars(instruments, bars, market.market_type)
+    else:
+        quotes = await market_refresh.fetch_yahoo_quotes(instruments, market.market_type)
+    quotes = await _enrich_quotes(quotes, market.market_type, lambda quote: quote["currency"])
+
+    stored = 0
+    async with _DB_WRITE_LOCK, AsyncSessionLocal() as session:
+        for data in quotes:
+            try:
+                await _upsert_stock(session, data)
+                stored += 1
+            except Exception:
+                logger.exception("%s upsert failed for %s", market.name, data.get("symbol"))
+        if bars:
+            await market_refresh.store_bars(session, instruments, bars, "yfinance", utc_now_naive())
+        await session.commit()
+    result = market_refresh.RefreshResult(f"{market.name}[{','.join(sorted(due))}]", len(instruments), stored,
+                                          market_refresh.elapsed_since(started))
+    result.log()
+    return result
+
+
+_last_crypto_fallback = 0.0
+
+
+async def refresh_crypto():
+    """Binance tickers for every crypto instrument (one request) and USDT/TRY.
+
+    When Binance fails, the yfinance fallback (USD, labelled) runs at most every
+    CRYPTO_FALLBACK_MINUTES; USDT/TRY is then left as it was, never taken from USD/TRY.
+    """
+    global _last_crypto_fallback
+    from data_sources import crypto_market
+    from services import market_refresh
+
+    started = time.monotonic()
+    instruments = await _instruments("crypto")
+    if not instruments:
+        return market_refresh.RefreshResult("crypto", 0, 0, 0.0)
+    try:
+        tickers = await asyncio.to_thread(crypto_market.fetch_crypto_tickers,
+                                          market_refresh.crypto_pairs(instruments))
+    except crypto_market.BinanceError as exc:
+        logger.error("Binance ticker refresh failed: %s", exc)
+        tickers = {}
+
+    rows = [market_refresh.crypto_row(i, tickers[i.provider_symbol]) for i in instruments
+            if i.provider_symbol in tickers]
+    if not tickers and time.monotonic() - _last_crypto_fallback >= market_refresh.CRYPTO_FALLBACK_MINUTES * 60:
+        _last_crypto_fallback = time.monotonic()
+        for instrument in instruments:
+            ticker = await asyncio.to_thread(crypto_market.fetch_crypto_quote_fallback, instrument.symbol)
+            if ticker is not None:
+                rows.append(market_refresh.crypto_row(instrument, ticker))
+    usdt_try = tickers.get(crypto_market.USDT_TRY_PAIR)
+
+    async with _DB_WRITE_LOCK, AsyncSessionLocal() as session:
+        stored = await market_refresh.upsert_crypto_rows(session, rows)
+        if usdt_try is not None:
+            await market_refresh.upsert_rate(session, market_refresh.USDT_TRY, usdt_try.last_price,
+                                             usdt_try.change_pct, "binance")
+        await session.commit()
+    result = market_refresh.RefreshResult("crypto", 1, stored, market_refresh.elapsed_since(started))
+    result.log()
+    return result
+
+
+async def refresh_crypto_history(now: Optional[datetime] = None):
+    """Completed daily candles (UTC days) of every crypto instrument since its last stored day."""
+    from data_sources import crypto_market
+    from repositories import price_history_repository
+    from services import market_refresh
+
+    now = now or datetime.now(timezone.utc)
+    instruments = await _instruments("crypto")
+    async with AsyncSessionLocal() as session:
+        latest = await price_history_repository.latest_by_instrument(session, [i.id for i in instruments])
+    bars = {}
+    for instrument in instruments:
+        last = latest.get(instrument.id)
+        start = None if last is None else last.date + timedelta(days=1)
+        if start is not None and start >= now.date():
+            continue
+        try:
+            fetched = await asyncio.to_thread(
+                crypto_market.fetch_daily_klines, instrument.provider_symbol, start=start,
+                limit=market_refresh.CRYPTO_HISTORY_DAYS, now=now)
+        except crypto_market.BinanceError as exc:
+            logger.error("Binance klines failed for %s: %s", instrument.provider_symbol, exc)
+            continue
+        if fetched:
+            bars[instrument.id] = fetched
+    async with _DB_WRITE_LOCK, AsyncSessionLocal() as session:
+        stored = await market_refresh.store_bars(session, instruments, bars, "binance", utc_now_naive())
+        await session.commit()
+    logger.info("crypto history: %d symbols requested, %d bars stored", len(bars), stored)
+    return stored
+
+
+async def refresh_gold_snapshots(now: Optional[datetime] = None):
+    """bigpara gold quotes -> today's gold_price_snapshots, then history rows for finished days."""
+    from data_sources import gold_tr
+    from services import market_refresh
+
+    now = now or datetime.now(timezone.utc)
+    quotes = await asyncio.to_thread(gold_tr.fetch_gold_quotes)
+    if not quotes:
+        logger.error("Gold snapshot refresh: bigpara returned no quotes; snapshots left unchanged")
+    by_type = {i.provider_symbol: i for i in await _instruments("gold_tr")}
+    async with _DB_WRITE_LOCK, AsyncSessionLocal() as session:
+        stored = await market_refresh.upsert_gold_snapshots(session, quotes or [], by_type)
+        history = await market_refresh.write_gold_history(session, market_refresh.istanbul_day(now),
+                                                          utc_now_naive())
+        await session.commit()
+    logger.info("gold: %d snapshots stored, %d history rows written", stored, history)
+    return stored
+
+
+async def run_tick(state, now: Optional[datetime] = None) -> list[str]:
+    """Everything due at ``now``; returns the labels run. One failure never stops the rest."""
+    from services import refresh_schedule as schedule
+
+    now = now or datetime.now(timezone.utc)
+    ran = []
+
+    async def attempt(label, coroutine):
+        try:
+            await coroutine
+            ran.append(label)
+        except Exception:
+            logger.exception("Scheduled refresh %s failed", label)
+
+    for market in schedule.MARKETS:
+        due, state.markets[market.name] = schedule.due_groups(market, now, state.markets.get(market.name, {}))
+        if not due and market.name not in state.bootstrapped and not await _has_quotes(market.market_type):
+            due = frozenset({schedule.CLOSE})  # empty cache while the market is closed: last session once
+        state.bootstrapped.add(market.name)
+        if due:
+            await attempt(market.name, refresh_market(market, due, now))
+
+    crypto_due, state.crypto_slot = schedule.crypto_due(now, state.crypto_slot)
+    if crypto_due:
+        await attempt("crypto", refresh_crypto())
+    history_due, day = schedule.crypto_history_due(now, state.crypto_history_day)
+    if history_due:
+        await attempt("crypto_history", refresh_crypto_history(now))
+        state.crypto_history_day = day
+
+    gold_due, slot = schedule.gold_fx_due(now, state.gold_fx_slot)
+    if gold_due or state.gold_fx_slot is None:
+        state.gold_fx_slot = slot
+        await attempt("gold", refresh_turkish_gold())
+        await attempt("gold_snapshots", refresh_gold_snapshots(now))
+        await attempt("exchange", refresh_exchange_rates())
+
+    if any(label in ran for label in ("us", "bist")):
+        await attempt("ai_insight", refresh_ai_insight())
+    return ran
+
+
 async def start_periodic_refresh(interval_minutes: int = 30):
-    """Start the periodic refresh loop with intelligent market-aware scheduling"""
-    interval_env = os.getenv("REFRESH_INTERVAL_MINUTES")
-    if interval_env:
-        try:
-            interval_minutes = int(interval_env)
-        except ValueError:
-            pass
-    logger.info(f"Starting market-aware periodic refresh (interval: {interval_minutes} min)")
+    """Run the market schedule (services.refresh_schedule) every TICK_MINUTES.
 
-    # Initial refresh on startup (loads baseline data if DB is empty)
-    await refresh_all_data(force=False)
+    ``interval_minutes`` and REFRESH_INTERVAL_MINUTES are no longer used: each market has
+    its own cadence (D11 as changed on 2026-12-06). The history back-fill is a manual
+    command (services.history_backfill), never run here.
+    """
+    from services import refresh_schedule as schedule
 
+    state = schedule.ScheduleState()
+    logger.info("Starting market schedule (tick %d min)", schedule.TICK_MINUTES)
     while True:
-        await asyncio.sleep(interval_minutes * 60)
         try:
-            await refresh_all_data(force=False)
-        except Exception as e:
-            logger.error(f"Error in periodic refresh cycle: {e}")
+            ran = await run_tick(state)
+            logger.info("Schedule tick ran: %s", ", ".join(ran) or "nothing due")
+        except Exception:
+            logger.exception("Error in scheduled refresh tick")
+        await asyncio.sleep(schedule.TICK_MINUTES * 60)
