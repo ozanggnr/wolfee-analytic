@@ -63,6 +63,19 @@ cd frontend && ~/.local/opt/node/bin/node --test
 
 `env -u GEMINI_API_KEY` makes sure no test can call the real model. The SQLite file lives in the WSL home directory, not in the worktree.
 
+### 2.1 Test database names per agent (user, 2026-12-06)
+
+Every agent uses its own SQLite file and its own Postgres database names, so one agent's `rm -f` or `dropdb` never removes a database another agent is using mid-run. The cluster (port 55432) is shared; the names are not.
+
+| Agent | SQLite (`DATABASE_URL`) | Postgres API tests (§3.1) | Migration chain (§3.2) | Smoke (§3.4) |
+|-------|-------------------------|---------------------------|------------------------|--------------|
+| Agent 1 (integration) | `~/wolfee-test/test.db` | `wolfee_tests` | `wolfee_migrations` | `wolfee_smoke` / `~/wolfee-test/smoke.db` |
+| Agent 2 (backend) | `~/wolfee-test/agent2/test.db` | `wolfee_tests_agent2` | `wolfee_migrations_agent2` | `wolfee_smoke_agent2` |
+| Agent 3 (quant-ai) | `~/wolfee-test/test_agent3.db` | `wolfee_tests_agent3` | `wolfee_migrations_agent3` | — |
+| Agent 4 (frontend) | `~/wolfee-test/agent4-frontend-test.db` | `wolfee_tests_agent4` | — | `~/wolfee-test/agent4-smoke.db` |
+
+Confirmed 2026-12-06 from the agents' progress files and the files present in `~/wolfee-test`: Agent 2 used `wolfee_tests_agent2`, `wolfee_migrations_agent2` and `~/wolfee-test/agent2/`; Agent 4 used `agent4-frontend-test.db` and `agent4-smoke.db`; Agent 3's latest run (2026-12-05) used `test_agent3.db`. The commands in §2 and §3 show Agent 1's names: substitute your row. Never drop or delete another agent's names.
+
 ## 3. Postgres 16 test cluster
 
 Ubuntu 26.04 ships PostgreSQL **18** only. Production is pinned to major version **16** (`flyio/postgres-flex:16`, DEPLOYMENT.md §5), so the PG16 binaries come from the PostgreSQL project's apt repository, which supports Ubuntu 26.04 ("resolute"). Test and production share the major version; minor versions differ (16.16 here, Fly's latest 16.x image in production). If production ever moves to a new major, move this cluster first.
