@@ -689,6 +689,7 @@ crypto {
 
 Rules:
 
+- **Source is for debugging only (user, 2026-12-06).** Every response keeps `source`, but the UI does **not** show a per-price source label. The UI shows each price's freshness (`as_of`, "delayed", "stale") and one general line in the footer and in the account sheet: "Prices come from third-party public sources and may be delayed. Not investment advice." Bigpara (Hürriyet) terms of use are unconfirmed: acceptable for the private app; before any public launch, replace it with a licensed gold source or get permission (COORDINATION D11).
 - **Freshness.** `binance` quotes are `realtime` at fetch; yfinance and bigpara are `delayed`; daily-close-only values are `end_of_day`. Any quote older than 2 × the refresh interval for its market while that market is open is `stale`. The UI shows `as_of` next to every price.
 - **Crypto fallback.** When Binance fails, the yfinance quote (`BTC-USD`) is used with `currency: "USD"`, `source: "yfinance"`, `price_usdt: null`, and `price_try` only through USD/TRY with `try_basis: "usd_try_rate"`. USD is never relabelled as USDT.
 - **Gold `price`** is the selling price so the list shows what a buyer pays; `gold.buy` and `gold.sell` are both always shown.
@@ -729,17 +730,66 @@ Rules (D5 revised, COORDINATION §9):
 6. **Provenance and disclaimer** as in §2.4. The vendored `backend/ai/skills/**` files are never sent to the model (PROVENANCE.md).
 7. **Caching.** One generation per `(instrument, lens, inputs_as_of date)`, stored in `ai_insights` with `insight_type = 'lens:<lens>'`, `symbol`, the full JSON body in `insight_text` and the §4.4 provenance columns (no DDL). Concurrent first requests generate once.
 
+#### 8.2.1 Facts, units and the insufficient-data body (as implemented, `agent/quant-ai` `515ba2b`, recorded 2026-12-06)
+
+**Fact ids** are those of §8.3 plus:
+
+| id | Lenses | Meaning |
+|----|--------|---------|
+| `sessions_stored` | all | daily bars available for this instrument |
+| `sessions_required` | all | the lens minimum (252, 56, 220, 273) |
+| `trend_template_passed` | minervini-vcp | how many of the 7 checks pass (only when all 7 are known) |
+| `pullback_count_60` | minervini-vcp | number of swing pullbacks in the latest 60 sessions |
+| `pullback_depths_60_1` … `pullback_depths_60_N` | minervini-vcp | depth of each pullback in %, **oldest first**, N = `pullback_count_60` (zero facts when N = 0). Swing rule: a high ≥ the 5 highs before it and > the 5 after it, inside the 60-session window; depth to the lowest low before the next swing high; zero depths dropped |
+
+A fact whose value cannot be computed is **left out** of `facts` (never `null`, never estimated); items cannot cite it.
+
+**Units and formatting** (`facts[].unit`, `facts[].value` as decimal strings):
+
+| Kind | `unit` | `value` |
+|------|--------|---------|
+| price levels (`close`, highs, lows, averages, `atr_20`) | the instrument's currency code, 3–5 letters: `TRY`, `USD`, `USDT` | 2 decimals; 8 decimals when below 1 |
+| percents (`pct_from_high_252`, `box_depth_pct`, slopes, volatility, pullback depths) | `%` | 2 decimals |
+| session counts (`sessions_stored`, `sessions_required`) | `sessions` | integer |
+| ratios (`volume_ratio_50`, `volume_ratio_10_50`) and other counts | `null` | ratios 2 decimals, counts integer |
+
+**Insufficient-data body.** No model call; `generated_by: "template"`, `is_fallback: true`.
+
+```
+stance: "insufficient_data"
+stance_label: "Not enough price history for the <method> view"
+              (gold + turtle-trading: "Not available for this asset: needs daily highs and lows", §8.3)
+facts: sessions_stored, sessions_required, plus every fact that could be computed
+reasons: exactly 1 item —
+  too few sessions:  "<M> daily sessions are stored; this method uses at least <N>."  cites both session facts
+  enough sessions, a required value missing:
+                     "The <M> stored sessions lack the high, low or volume data this method uses."  cites sessions_stored
+what_would_change: too few sessions: 1 item "The view can be formed once <N> daily sessions are stored."
+                   otherwise (and always for gold + turtle): []
+risks: 1 item, no fact_refs: "This view uses price and volume history only; news and company results are not part of it."
+missing: non-empty, in order —
+  "Price history: at least <N> daily sessions (stored: <M>)"         when too few sessions
+  "<fact label> (needs high, low or volume data)"                    per missing required fact
+  then the lens's permanent gaps: Darvas "Relative strength versus a benchmark or industry";
+  Turtle "Portfolio heat and unit sizing (left out on purpose)"; Seykota "Backtest of the rule on this
+  instrument", "Portfolio heat and unit sizing (left out on purpose)"; Minervini "Earnings and sales growth",
+  "Relative strength versus a benchmark or industry"
+```
+
+The permanent gaps are listed in `missing` for **every** stance, not only `insufficient_data`.
+
 ### 8.3 Lens definitions and where they apply — Agent 3
 
 Fixed parameters, so results are reproducible and testable. Daily completed bars from `price_history`. "Close" is the latest stored close.
 
 | Lens | Categories | Minimum closes | Facts (ids) | `aligned` when | `not_aligned` when |
 |------|------------|----------------|-------------|----------------|--------------------|
-| `darvas-box` | bist100, sp500 | 252 | `close`, `high_252` (52-week high), `pct_from_high_252`, `box_high_20`, `box_low_20` (highest high / lowest low of the 20 sessions **before** the latest), `box_depth_pct`, `volume_ratio_50` (latest volume ÷ 50-session average) | close within 5 % of `high_252` **and** close > `box_high_20` **and** `volume_ratio_50` ≥ 1.5 | close < `box_low_20`, or close more than 25 % below `high_252` |
-| `turtle-trading` | all five | 56 | `close`, `donchian_high_20`, `donchian_low_20`, `donchian_high_55`, `donchian_low_55` (prior sessions, excluding the latest), `exit_low_10`, `atr_20` (Wilder; needs high/low) | close > `donchian_high_20` or > `donchian_high_55` | close < `exit_low_10` |
+| `darvas-box` | bist100, sp500 | 252 | `close`, `high_252` (52-week high), `pct_from_high_252`, `box_high_20`, `box_low_20` (highest high / lowest low of the 20 sessions **before** the latest), `box_depth_pct`, `volume_ratio_50` (latest volume ÷ the average volume of the **50 sessions before the latest day**, so the latest day is not in its own average) | close within 5 % of `high_252` **and** close > `box_high_20` **and** `volume_ratio_50` ≥ 1.5 | close < `box_low_20`, or close more than 25 % below `high_252` |
+| `turtle-trading` | bist100, sp500, commodity, crypto; **gold_tr: always not available** (below) | 56 | `close`, `donchian_high_20`, `donchian_low_20`, `donchian_high_55`, `donchian_low_55` (prior sessions, excluding the latest), `exit_low_10`, `atr_20` (Wilder; needs high/low) | close > `donchian_high_20` or > `donchian_high_55` | close < `exit_low_10` |
 | `seykota-systematic-trend` | all five | 220 | `close`, `sma_50`, `sma_200`, `sma_200_slope_20` (% change of `sma_200` over 20 sessions), `volatility_20_annualised` | close > `sma_50` > `sma_200` **and** `sma_200_slope_20` > 0 | close < `sma_50` < `sma_200` **and** slope < 0 |
-| `minervini-vcp` | bist100, sp500 | 273 | Trend Template: `close`, `sma_50`, `sma_150`, `sma_200`, `sma_200_slope_21`, `low_252`, `high_252`; contractions: `pullback_depths_60` (successive swing pullbacks over 60 sessions, deterministic swing rule fixed by Agent 3 with tests), `volume_ratio_10_50` | all 7 Trend Template checks pass (close > sma_150 and sma_200; sma_150 > sma_200; slope > 0; sma_50 > sma_150 > sma_200; close > sma_50; close ≥ 1.30 × low_252; close ≥ 0.75 × high_252) **and** each pullback shallower than the one before | 3 or more Trend Template checks fail |
+| `minervini-vcp` | bist100, sp500 | 273 | Trend Template: `close`, `sma_50`, `sma_150`, `sma_200`, `sma_200_slope_21`, `low_252`, `high_252`; contractions: `pullback_depths_60` (successive swing pullbacks over 60 sessions, deterministic swing rule fixed by Agent 3 with tests), `volume_ratio_10_50` (average volume of the latest 10 sessions ÷ that of the latest 50, both windows ending with the latest day) | all 7 Trend Template checks pass (close > sma_150 and sma_200; sma_150 > sma_200; slope > 0; sma_50 > sma_150 > sma_200; close > sma_50; close ≥ 1.30 × low_252; close ≥ 0.75 × high_252) **and** each pullback shallower than the one before | 3 or more Trend Template checks fail |
 
+- **Turtle on gold (user, 2026-12-06):** gold history has closes only (DATABASE_CONTRACT §4.5.3), and the channels and ATR need daily highs and lows. They are **never** built from closes. For `gold_tr` the Turtle response is always `stance: "insufficient_data"`, `stance_label: "Not available for this asset: needs daily highs and lows"`, `missing` starting with that same sentence, and no "once N sessions are stored" item: more history will not change it (REQ-48). The route still answers `200`, not `422`, so the UI can show why.
 - Otherwise `mixed`. Below the minimum closes, or a required fact null (for example `atr_20` without high/low): `insufficient_data` for that lens. `atr_20` is reported but not required for the Turtle stance.
 - Not available, always listed in `missing` where the method asks for it: earnings and sales growth (Minervini), relative strength versus a benchmark or industry (Darvas, Minervini) until benchmark history exists, backtests (Seykota), portfolio heat and unit sizing (Turtle, Seykota; excluded on purpose).
 - Gold has close-only history built from snapshots (DATABASE_CONTRACT §4.5.3), so its lenses stay `insufficient_data` for months. Crypto days are UTC days.

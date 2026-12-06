@@ -380,7 +380,7 @@ REQ-9 (Postgres test run) is updated by §8: migrations verified, API test fixtu
 
 ## 12. Capacity for the market-categories expansion (estimate 2026-12-05, Agent 1)
 
-Scope: about **650 instruments** (9 gold, 13 commodities, 100 BIST, ~503 S&P 500, 25 crypto; plus ~80 unlisted symbols that leave the index lists but stay searchable and refreshed, D10 and DATABASE_CONTRACT §4.6; about one more quote batch per refresh, already within the figures below) and **1 year** of daily history. These are estimates from the code and the schema, not measurements: `flyctl` could not be run from this session, so live memory was not read. Agent 2 measures after the first full refresh (below).
+Scope: about **650 instruments** (9 gold, 13 commodities, 100 BIST, ~503 S&P 500, 25 crypto; plus ~80 unlisted symbols that leave the index lists but stay searchable and refreshed, D10 and DATABASE_CONTRACT §4.6; their requests are counted in §12.3) and **1 year** of daily history. These are estimates from the code and the schema, not measurements: `flyctl` could not be run from this session, so live memory was not read. Agent 2 measures after the first full refresh (below).
 
 ### 12.1 Database size
 
@@ -406,23 +406,35 @@ About **60 MB per year** with indexes and slack, ~250 MB after 5 years. The Fly 
 
 Steady state **~250–300 MB**, peaks **~350–400 MB** with exports and refreshes overlapping. **512 MB is enough, on two conditions:** history and enrichment run in chunks (never all instruments in one DataFrame), and fetch concurrency stays at today's 4–6. Recommended cushion: `swap_size_mb = 512` under `[[vm]]` in `fly.toml` (Agent 1 change when REQ-43 merges). Move to 1 GB only if the measured peak passes ~420 MB or the logs show an OOM kill. The Postgres machine needs no change at this size.
 
-### 12.3 Daily upstream calls
+### 12.3 Daily upstream calls (schedule decided by the user 2026-12-06)
 
-Schedules are today's (`workers.py`): refresh every 30 min while a market is open (BIST ~09:55–18:30 TR ≈ 18 refreshes; US ~09:25–16:30 ET ≈ 15; commodities ~23 h ≈ 47); crypto has no closing time (48 per day).
+**Yahoo is one HTTP request per symbol per refresh, batched or not.** `yfinance.download` with 100 symbols still sends 100 chart requests (at most 4 in flight); batching (`data_sources/yf_batch.py`, `515ba2b`) bounds threads and memory on our side, not Yahoo's request count. Undocumented Yahoo multi-symbol endpoints are **not** used (user, 2026-12-06). The load is controlled by schedule instead:
 
-| Source | Today's method, at 650 instruments | With batching (required, REQ-43) |
-|--------|-----------------------------------|----------------------------------|
-| yfinance quotes, S&P 500 | 503 × 15 ≈ 7,500 per-symbol requests | batches of ≤ 100 symbols: 6 × 15 ≈ **90** |
-| yfinance quotes, BIST 100 | 100 × 18 = 1,800 | 1 × 18 ≈ **18** |
-| yfinance quotes, commodities | 13 × 47 ≈ 610 | 1 × 47 ≈ **47** |
-| yfinance daily history | ~616 incremental per weekday (+ ~616 once for the back-fill) | same; batching optional |
-| Binance `/api/v3/ticker/24hr` (all 25 USDT pairs + their TRY pairs + `USDTTRY` in one call) | **48** (weight ≈ 80 each; the limit is 6,000 per minute) | — |
-| Binance `/api/v3/klines` daily | 25 per day (+ 25 once for 365 days) | — |
-| bigpara gold | ≈ 9 pages × ~30 active refreshes ≈ 270 (fewer if one page lists all types) | — |
-| TCMB XML | ≈ 30 | — |
+| Market | Refreshes only during | Interval | Refreshes per trading day | Symbols per refresh | Requests per refresh | Requests per trading day |
+|--------|-----------------------|----------|---------------------------|---------------------|----------------------|--------------------------|
+| S&P 500 (yfinance) | 09:25–16:30 ET, Mon–Fri | 15 min | 29 + 1 close-of-day = **30** | 503 listed + ~61 unlisted (D10) | **~564** | **~16,900** |
+| BIST 100 (yfinance) | 09:55–18:30 TR, Mon–Fri | 10 min | 52 + 1 = **53** | 100 listed + ~19 unlisted | **~119** | **~6,300** |
+| Commodities (yfinance) | Sun 18:00 – Fri 17:00 ET, ~24 h on weekdays | 15 min | ~96 + 1 = **~97** | 13 | **13** | **~1,260** |
+| Daily history (yfinance) | once per instrument after its close | — | 1 | ~700 | — | **~700** (+ ~700 once for the 1-year back-fill, in chunks of 50 with a 2 s pause) |
+| Crypto (Binance `/api/v3/ticker/24hr`, all pairs needed in one call) | always | 5 min | **288** | 25 USDT pairs + their TRY pairs + `USDTTRY` (21–100 symbols) | **1** (weight 40) | **288** requests, weight ~11,500 per day |
+| Crypto history (Binance `/api/v3/klines` 1d) | once per UTC day | — | 1 | 25 | 25 (weight 2 each) | **25** (+ 25 once for 365 days) |
+| Turkish gold (bigpara, one page lists all nine types) | 09:00–19:00 TR, Mon–Fri | 30 min (unchanged) | ~21 | 1 page | **1** | **~21** |
+| TCMB FX XML | same as gold | 30 min | ~21 | 1 | **1** | **~21** |
 
-Per-symbol quotes would be about **10,000 Yahoo requests per weekday from one Fly IP**, which invites throttling (HTTP 429) and slows every refresh. With batching it is about **800 per weekday**, of which ~616 are the once-a-day history calls. Binance stays far below its limits. No source needs an API key.
+Totals per weekday: **Yahoo ≈ 25,000 requests** (≈ 22,000 without the unlisted symbols; today, with 361 symbols every 30 min, it is ≈ 6,200), Binance ≈ 313 requests, bigpara and TCMB ≈ 21 each. Weekends: crypto only, plus commodities from Sunday 18:00 ET.
+
+- **Busiest moment:** the S&P 500 refresh, ~564 requests every 15 minutes, about 0.6 requests per second on average across the US session. With 4 in flight at ~0.3–0.6 s each, one S&P refresh takes roughly 45–90 s, well inside its 15-minute slot. During the overlap of the two sessions (about one hour, 17:25–18:30 TR) BIST adds ~119 requests every 10 minutes.
+- **Binance:** weight ~40 per 5 minutes against a limit of 6,000 per minute; the client keeps a budget of half the limit and stops on 418.
+- **Risk: Yahoo throttling (HTTP 429)** at ~25,000 requests per weekday from one Fly IP. Nothing here is a documented quota, so it must be watched (§12.4). If 429s appear, first refresh the unlisted symbols hourly instead of every interval (-3,000 per day), then lengthen the S&P 500 interval.
 
 ### 12.4 Checks after REQ-43 lands (Agent 2 reports)
 
-`/sys/fs/cgroup/memory.peak` on the machine after the first full refresh and after an S&P 500 export; refresh duration per category; count of upstream requests in one refresh (log line); any 429 from Yahoo.
+`/sys/fs/cgroup/memory.peak` on the machine after the first full refresh and after an S&P 500 export; refresh duration per category; count of upstream requests in one refresh (log line).
+
+**After every deploy that changes refresh schedules, and daily for the first week after REQ-43 goes live, watch the logs for HTTP 429 from Yahoo (and 418/429 from Binance):**
+
+```sh
+fly logs -a wolfee-analytic --no-tail | grep -ciE '429|Too Many Requests|418'      # expect 0
+```
+
+A non-zero count goes to Agent 1 with the time and market; the remedies are in §12.3.

@@ -127,6 +127,7 @@ Existing response shapes listed in API_CONTRACT §2 are frozen: fields may be ad
 | D9 | Whether `/api/refresh` and `/api/export/{period}` should require authentication | IMPLEMENTATION_STATUS §5 (R5) |
 | D5r | ~~AI views on instruments~~ — **DECIDED by the user 2026-12-05 (D5 revised):** the AI may give a view only through four named methods from questflowai/investorskills (MIT): darvas-box, turtle-trading, seykota-systematic-trend, minervini-vcp. Code computes facts and the stance; the model never invents numbers; every reason cites a computed fact; no personal position sizing; no guaranteed-return wording; disclaimer and provenance stay. Value and fundamental lenses stay out until a fundamentals source exists — REQ-44, REQ-46, REQ-47 | API_CONTRACT §8.2–§8.3, backend/ai/skills/PROVENANCE.md |
 | D10 | ~~Symbols outside the new index lists~~ — **DECIDED by the user 2026-12-05:** Agent 1's default with one change. The 61 current US symbols outside the S&P 500 and the ~19 BIST symbols outside the BIST 100 become inactive: hidden from the category lists, still refreshed and valued for watchlists and portfolios, **and findable through market search (`GET /api/v1/market?q=`) across all categories**, so a user can still find and add e.g. ASML or TSM. Results carry `listed: false` — REQ-42, REQ-43, REQ-44, REQ-47 | API_CONTRACT §8.1, DATABASE_CONTRACT §4.6 |
+| D11 | ~~Agent 3's points at `515ba2b`~~ — **DECIDED by the user 2026-12-06:** (1) Yahoo stays one request per symbol; no undocumented Yahoo batch endpoints; load is controlled by refreshing each market only in its trading hours plus one close-of-day refresh: S&P 500 every 15 min, BIST every 10 min, commodities every 15 min, crypto every 5 min via Binance; watch the logs for 429 after deploy. (2) Turtle on gold is permanently not available (closes only); the response says "Not available for this asset: needs daily highs and lows"; channels are never built from closes. (3) `volume_ratio_50` divides by the average of the 50 sessions before the latest day. (4) Agent 3's extra fact ids, units, `pullback_depths_60_N` and the insufficient-data body are contract. (5) No per-price source label in the UI; `source` stays in API responses for debugging; the UI shows freshness and one general line in the footer and account sheet: "Prices come from third-party public sources and may be delayed. Not investment advice." Bigpara/Hürriyet terms are unconfirmed: acceptable for the private app, revisit (licensed gold source or permission) before any public launch. (6) Every agent uses its own test database names | DEPLOYMENT §12.3–12.4, API_CONTRACT §8.1, §8.2.1, §8.3, TESTING §2.1, REQ-43, REQ-46, REQ-47, REQ-48 |
 
 Decision status after the first branch review (2026-11-11). Every one of D2–D9 is still open:
 
@@ -193,6 +194,7 @@ Merged on 2026-11-16 (user instruction, order quant-ai → backend → frontend)
 - `agent/quant-ai` `f8bef1d` → `6fbb26d` (REQ-35); `agent/backend` `cf440a2` → `7bf4d6b` (REQ-36, REQ-33); `agent/frontend` `ee33aee` → `dd08370` (REQ-32, REQ-34, REQ-37; assets v=16.2). REQ-32 to REQ-37 are DONE.
 - Final verification and the deploy sequence: TESTING.md §5, DEPLOYMENT.md §2.1 and §10. New: REQ-38 (Agent 2, drop the DISCLAIMER import fallback), REQ-39 (Agent 2, client IP from `Fly-Client-IP`, DEPLOYMENT §2.1 D6), REQ-40 (Agent 4, stale CAPTCHA comment).
 - 2026-11-16: deploys move to GitHub Actions on push to `main` (user). Merged `agent/backend` `c238476` → `c9aff26` (REQ-38, REQ-39) and `agent/frontend` `0475bc8` → `3a75e0a` (REQ-40). Dockerfile without `--proxy-headers` / `--forwarded-allow-ips=*` (`037077d`), `.github/workflows/deploy.yml` (`d90f9d9`), `.gitignore` hardened (`2762671`). New REQ-41 (Agent 2, low).
+- 2026-12-06: D11 decided by the user (Agent 3's points at `515ba2b`). `agent/quant-ai` `515ba2b` reviewed and merged into `integration` with `--no-ff` so Agent 2 builds on it. DEPLOYMENT §12.3 rewritten with per-market schedules and real request counts (~25,000 Yahoo requests per weekday); API_CONTRACT §8.1/§8.2.1/§8.3 and TESTING §2.1 updated; REQ-43, REQ-46, REQ-47 amended; REQ-48 opened for Agent 3.
 - 2026-12-05: D10 decided by the user: non-index symbols hidden from category lists, still refreshed and valued, and findable through market search across all categories (`listed: false`). API_CONTRACT §8.1, DATABASE_CONTRACT §4.6, DEPLOYMENT §12, REQ-42/43/44/47 amended.
 - 2026-12-05: market categories (gold_tr, commodity, bist100, sp500, crypto) and investor lenses planned (user). Vendored four investorskills folders at `2844d78` (`9ec3f3c`, review `c64b7e5`); DATABASE_CONTRACT §4.5 migration **approved for Agent 2**, §4.6 universe lists; API_CONTRACT §8; DEPLOYMENT §12 capacity. New REQ-42…REQ-47. Nothing pushed.
 - 2026-11-16 (live incident, user-approved): the Fly app is `wolfee-analytic` (not `wolfee-analytics`); renamed in fly.toml, the workflow and docs. `POST /api/auth/register` returned 500: `backend/database.py` (Agent 2's file) forced asyncpg `ssl="require"` whenever the URL had any `sslmode`, and Fly's `sslmode=disable` URL then reset the TLS handshake; fixed by Agent 1 to pass the URL's own sslmode (tests in `backend/tests/test_database_ssl.py`). Also the database had no tables: it was attached after the first deploy, so the release command had run without it. Agent 2: please review the change in `database.py` and `alembic/env.py`.
@@ -759,7 +761,8 @@ Needs:     Agent 3: (a) a batched yfinance quote fetch, <= 100 symbols per reque
 Why:       ~10,000 Yahoo requests per weekday otherwise; crypto and gold data
 Blocking:  yes, for real data in REQ-44, REQ-46 and REQ-47
 Amended:   D10 (2026-12-05): workers refresh active **and** inactive instruments (not only inactive ones in use); stop only for an inactive instrument with no successful quote for 30 days that is on no watchlist and in no ledger (DATABASE_CONTRACT §4.6).
-Status:    open (after REQ-42)
+Amended:   D11 (2026-12-06): (a) is done by Agent 3 (`yf_batch.py`, `515ba2b`), but batching does not reduce Yahoo requests (one per symbol). Agent 2 schedules by market instead, DEPLOYMENT §12.3: S&P 500 every 15 min 09:25–16:30 ET, BIST every 10 min 09:55–18:30 TR, commodities every 15 min while open, each plus one close-of-day refresh; crypto every 5 min all week through Binance; gold and TCMB unchanged. No undocumented Yahoo endpoints. Log the request count per refresh and any 429 (DEPLOYMENT §12.4).
+Status:    open (after REQ-42; Agent 3 parts (a)–(c) delivered at `515ba2b`, merged)
 
 ID:        REQ-44
 From:      Agent 1 (market categories plan, 2026-12-05)
@@ -802,7 +805,8 @@ Needs:     Investor lenses (D5 revised). (a) backend/quant/lenses/: the four len
            Read backend/ai/skills/PROVENANCE.md first: it lists what must not be carried over.
 Why:       The user's decision D5 revised, 2026-12-05
 Blocking:  yes, for the lens route (REQ-44) and the lens panel (REQ-47)
-Status:    open
+Amended:   D11 (2026-12-06): `volume_ratio_50` uses the 50 sessions before the latest day (Agent 3's choice, recorded in §8.3). Facts, units and the insufficient-data body as delivered are recorded in API_CONTRACT §8.2.1. Turtle on gold: REQ-48.
+Status:    (a) and (b) delivered at `515ba2b` and merged into `integration` 2026-12-06; open only for REQ-48
 
 ID:        REQ-47
 From:      Agent 1 (market categories plan, 2026-12-05)
@@ -821,5 +825,21 @@ Needs:     (a) Replace the TR/Global switch with a collapsible left sidebar (dra
 Why:       New market navigation and lenses
 Blocking:  no
 Amended:   D10 (2026-12-05): a global search box over all categories (no category filter); unlisted results show "Not in the <list> list" and can still be opened and added to a watchlist or portfolio.
+Amended:   D11 (2026-12-06): no per-price source label. Show freshness only (as_of, "Delayed", "Stale"); `source` is in the API for debugging and is not displayed. One general line in the footer and in the account sheet, exactly: "Prices come from third-party public sources and may be delayed. Not investment advice." The lens panel shows `stance_label` and `missing` as returned (gold + Turtle: "Not available for this asset: needs daily highs and lows").
 Status:    open (after REQ-44; lens panel after the lens route)
+
+ID:        REQ-48
+From:      Agent 1 (D11, 2026-12-06)
+To:        Agent 3
+Needs:     Turtle on gold_tr (API_CONTRACT §8.3): history without highs and lows is permanently
+           not available, not "not enough history". For category gold_tr, lens_response for
+           turtle-trading returns stance insufficient_data, stance_label "Not available for this
+           asset: needs daily highs and lows", missing starting with that sentence, a reason
+           citing sessions_stored, what_would_change [] (no "once N sessions are stored"), and
+           never calls the model. Never build channels or ATR from closes. Tests: gold close-only
+           history of 300 sessions gives this body; commodity history with highs and lows is
+           unchanged.
+Why:       The user's decision D11 (2)
+Blocking:  no (the lens route can ship; gold + Turtle is already insufficient_data)
+Status:    open
 ```
