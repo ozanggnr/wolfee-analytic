@@ -139,6 +139,8 @@ from routers import analytics as analytics_router, portfolios as portfolio_route
 app.include_router(portfolio_router.router)
 app.include_router(transaction_router.router)
 app.include_router(analytics_router.router)
+from routers import market as market_router  # API_CONTRACT §8.1
+app.include_router(market_router.router)
 
 
 # ============================================================

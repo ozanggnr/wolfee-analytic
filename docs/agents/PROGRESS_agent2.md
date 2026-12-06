@@ -34,7 +34,13 @@ Target ~7,000 Yahoo requests per weekday.
       close-of-day rows do not mark it complete. Measured on PG16 (WSL), real Yahoo: one 50-symbol chunk
       6.0–6.2 s, 12,500 bars, process peak RSS 156 MB (125 MB is the import baseline). Full run: 696
       symbols = 14 chunks ≈ 14 × 6 s + 13 × 2 s pause ≈ 2 min, 696 Yahoo requests.
-- [ ] 4. /api/v1/market, /categories; portfolio crypto/gold.
+- [x] 4a. `GET /api/v1/market`, `/api/v1/market/categories` (§8.1): `services/market_service.py`,
+      `routers/market.py`. Cache tables only. Category alone lists listed instruments; `q` searches
+      every category incl. unlisted (`listed: false`); exact symbol, prefix, name; listed first; Turkish
+      İ/ı folding. Every invalid parameter is 400 (parameters parsed as text). Freshness: binance realtime,
+      others delayed; > 2 × the market's interval while open = stale; closed market = end_of_day (stale
+      after 4 days). Crypto `price_try` = price_usdt × USDT/TRY, or USD fallback × USD/TRY.
+- [ ] 4b. Portfolio crypto (8 decimals) and gold (pieces/grams), valuation per §8.4.
 - [ ] 5. /api/ai/lens/{symbol}.
 
 ## Earlier task (2026-11-16, third): REQ-39, REQ-38
