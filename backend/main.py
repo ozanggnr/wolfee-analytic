@@ -141,6 +141,8 @@ app.include_router(transaction_router.router)
 app.include_router(analytics_router.router)
 from routers import market as market_router  # API_CONTRACT §8.1
 app.include_router(market_router.router)
+from routers import lens as lens_router  # API_CONTRACT §8.2
+app.include_router(lens_router.router)
 
 
 # ============================================================

@@ -50,7 +50,24 @@ Target ~7,000 Yahoo requests per weekday.
       3-letter codes, so a USDT BUY fails the ledger replay (409). §8.4 assigns that change to Agent 3;
       three strict-xfail tests in `test_crypto_gold_portfolio.py` turn red when it lands.
       Contract notes for Agent 1: TransactionOut.price, QuoteOut.price and average_cost use 6–12 decimals.
-- [ ] 5. /api/ai/lens/{symbol}.
+- [x] 5. REQ-45 `GET /api/ai/lens/{symbol}?lens=[&category=]`: `services/lens_service.py`, `routers/lens.py`.
+      Agent 3's `compute_lens` + `lens_response` in `asyncio.to_thread`; 400 (lens, category, symbol),
+      404, 409 `ambiguous_symbol`, 422 `lens_not_applicable`, 429 + Retry-After (10 generations/min per
+      user, per IP signed out; cached answers free). Cache: one `ai_insights` row per (instrument, lens),
+      valid while the latest stored bar is the one it used (= until the next daily close); concurrent first
+      requests generate once; no session open during the model call.
+- Verification (WSL, 2026-12-06): SQLite 931 passed, 7 skipped, 5 xfailed; PG16.16 API 231 passed, 5
+  xfailed; base→head→base→head, `alembic check` clean at `f5b1d9a3c742`; migration tests 13 passed.
+
+Open, for other agents (the 5 strict xfails turn red when fixed):
+- Agent 3: `quant.positions`/`quant.valuation` accept only 3-letter currencies → USDT trades 409 (§8.4).
+- Agent 3: `ai.lenses` symbol regex rejects `=` → every commodity lens (GC=F…) is a logged 500.
+- Agent 3: REQ-48 gold + Turtle wording not implemented (currently "Not enough price history…").
+- Agent 1: `ai_insights.insight_type` is VARCHAR(20); `lens:seykota-systematic-trend` is 29, stored as
+  `lens:seykota` (others as `lens:<lens>`). Record it, or approve widening the column.
+- Agent 1: record the user's D11 schedule change (COORDINATION D11 still says S&P 15 / BIST 10 min);
+  REFRESH_INTERVAL_MINUTES in fly.toml is unused now; Fly `min_machines_running = 0` stops the ticks.
+- User: official BIST 100 constituent file still needed (`bist100.csv`).
 
 ## Earlier task (2026-11-16, third): REQ-39, REQ-38
 
