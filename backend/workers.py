@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Optional
-from sqlalchemy import select, delete, func, desc
+from sqlalchemy import select, delete, func, desc, or_
 from database import AsyncSessionLocal
 from models import StockData, TurkishGold, ExchangeRate, AIInsight, utc_now_naive
 from quant.signals import enrich_quote
@@ -411,7 +411,8 @@ async def refresh_ai_insight(force: bool = False) -> bool:
                         return True
 
             stocks = (await session.execute(
-                select(StockData).where(StockData.market_type != "CRYPTO"))).scalars().all()
+                select(StockData).where(or_(StockData.market_type.is_(None),
+                                          StockData.market_type != "CRYPTO")))).scalars().all()
 
         # REQ-20: never build (or store) an insight from an empty or partial cache.
         counts = insight_readiness.coverage((s.market_type, s.symbol) for s in stocks)

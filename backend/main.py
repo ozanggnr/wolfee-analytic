@@ -9,7 +9,7 @@ from typing import List, Optional
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import Response, FileResponse
-from sqlalchemy import select, desc, text
+from sqlalchemy import select, desc, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import init_db, AsyncSessionLocal, engine, get_db
@@ -833,7 +833,7 @@ _stock_to_dict = stock_card
 
 def _card_rows():
     """The legacy card endpoints' rows: crypto (REQ-43) is served by /api/v1/market only."""
-    return select(StockData).where(StockData.market_type != "CRYPTO")
+    return select(StockData).where(or_(StockData.market_type.is_(None), StockData.market_type != "CRYPTO"))
 
 
 def _deduplicate_stocks(stocks: list[StockData]) -> list[dict]:

@@ -91,7 +91,7 @@ def test_small_quantities_keep_all_eight_decimal_places(user, instrument):
         {"quantity": 1.5},
         {"fee": 0.1},
         {"quantity": "0.000000001"},
-        {"price": "1.0000001"},
+        {"price": "1.0000000000001"},  # 13 decimals; prices take 12 (API_CONTRACT §8.4)
         {"quantity": "-1"},
         {"price": "-0.01"},
         {"fee": "-1"},
@@ -170,13 +170,14 @@ def test_an_unknown_symbol_is_rejected_rather_than_guessed(user):
     assert "NOSUCHSYM" in response.json()["detail"]
 
 
-def test_an_inactive_instrument_cannot_be_traded(user, make_instrument):
+def test_an_unlisted_instrument_can_still_be_traded(user, make_instrument):
+    """D10 (user, 2026-12-05): an instrument outside its category's list stays usable in portfolios."""
     portfolio = user.create_portfolio()
-    delisted = make_instrument(is_active=False)
+    unlisted = make_instrument(is_active=False)
 
-    response = user.post(ledger_url(portfolio), json=buy(delisted))
+    response = user.post(ledger_url(portfolio), json=buy(unlisted))
 
-    assert response.status_code == 422
+    assert response.status_code == 201, response.text
 
 
 def test_a_trade_currency_must_match_the_instrument(user, instrument):

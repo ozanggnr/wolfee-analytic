@@ -57,6 +57,22 @@ def to_utc_iso(value: datetime) -> str:
     return aware.astimezone(timezone.utc).isoformat()
 
 
+def min_scale(scale: int, max_scale: int) -> PlainSerializer:
+    """Like fixed_scale(scale), but keeps up to `max_scale` decimals when the value has them.
+
+    Prices of crypto (e.g. 0.00001234) and 12-decimal trade prices (API_CONTRACT §8.4) are
+    not rounded away; a value with at most `scale` decimals prints exactly as fixed_scale.
+    """
+    minimum, maximum = Decimal(1).scaleb(-scale), Decimal(1).scaleb(-max_scale)
+
+    def render(value: Decimal) -> str:
+        exact = value.quantize(maximum, context=_OUTPUT_CONTEXT).normalize(context=_OUTPUT_CONTEXT)
+        places = max(scale, -exact.as_tuple().exponent)
+        return format(value.quantize(Decimal(1).scaleb(-places), context=_OUTPUT_CONTEXT), "f")
+
+    return PlainSerializer(render, return_type=str)
+
+
 UtcDateTime = Annotated[datetime, PlainSerializer(to_utc_iso, return_type=str)]
 
 

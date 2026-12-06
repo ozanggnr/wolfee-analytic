@@ -48,9 +48,11 @@ def _add(**fields):
 
 
 def _stock_rows():
+    """Cached rows the insight reads: every market except crypto (served by /api/v1/market only)."""
     async def run():
         async with AsyncSessionLocal() as session:
-            return len((await session.execute(select(StockData.id))).all())
+            return len((await session.execute(select(StockData.id).where(
+                (StockData.market_type.is_(None)) | (StockData.market_type != "CRYPTO")))).all())
 
     return asyncio.run(run())
 

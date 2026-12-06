@@ -13,10 +13,11 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import INSTRUMENT_CATEGORIES, ExchangeRate, GoldPriceSnapshot, Instrument, StockData
+from repositories import gold_repository
 from services import refresh_schedule as schedule
 from services.errors import ServiceError
 
@@ -105,17 +106,13 @@ async def load(db: AsyncSession) -> Cache:
     for row in rows:   # oldest first, so the newest row per key wins
         if row.symbol:
             stock[(row.market_type, row.symbol.upper())] = row
-    latest_day = (select(GoldPriceSnapshot.instrument_id, func.max(GoldPriceSnapshot.date).label("day"))
-                  .group_by(GoldPriceSnapshot.instrument_id).subquery())
-    snapshots = (await db.scalars(select(GoldPriceSnapshot).join(
-        latest_day, (GoldPriceSnapshot.instrument_id == latest_day.c.instrument_id)
-        & (GoldPriceSnapshot.date == latest_day.c.day)))).all()
+    gold = await gold_repository.latest_snapshots(db)
     rates = {}
     for rate in (await db.scalars(select(ExchangeRate).where(ExchangeRate.pair.in_(["USDT/TRY", "USD/TRY"])))).all():
         value = _dec(rate.selling)
         if value is not None and Decimal(value) > 0:
             rates[rate.pair] = Decimal(value)
-    return Cache(instruments, stock, {s.instrument_id: s for s in snapshots}, rates)
+    return Cache(instruments, stock, gold, rates)
 
 
 def _stock_row(cache: Cache, instrument: Instrument) -> Optional[StockData]:

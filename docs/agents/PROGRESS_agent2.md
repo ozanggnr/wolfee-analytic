@@ -40,7 +40,16 @@ Target ~7,000 Yahoo requests per weekday.
       İ/ı folding. Every invalid parameter is 400 (parameters parsed as text). Freshness: binance realtime,
       others delayed; > 2 × the market's interval while open = stale; closed market = end_of_day (stale
       after 4 days). Crypto `price_try` = price_usdt × USDT/TRY, or USD fallback × USD/TRY.
-- [ ] 4b. Portfolio crypto (8 decimals) and gold (pieces/grams), valuation per §8.4.
+- [x] 4b. §8.4 in the API: piece = whole ≥ 1 ("Gold coins are recorded in whole pieces."), gram ≤ 3
+      decimals, coin 8; price 12 decimals in, printed with 6 decimals unless it needs more (≤ 12; existing
+      outputs unchanged); USDT only for crypto; DIVIDEND/SPLIT 422 for crypto and gold; unlisted
+      instruments tradable (D10; listed preferred, old "inactive → 422" test changed). Quotes: crypto at
+      `price_usdt` (a USD fallback is never used → `missing_quote`), gold at the latest buying price;
+      holdings gain `quantity_unit` and `price_basis` (buy | last). Gold works end to end.
+      **Crypto trades blocked on Agent 3**: `quant/positions.py` and `quant/valuation.py` accept only
+      3-letter codes, so a USDT BUY fails the ledger replay (409). §8.4 assigns that change to Agent 3;
+      three strict-xfail tests in `test_crypto_gold_portfolio.py` turn red when it lands.
+      Contract notes for Agent 1: TransactionOut.price, QuoteOut.price and average_cost use 6–12 decimals.
 - [ ] 5. /api/ai/lens/{symbol}.
 
 ## Earlier task (2026-11-16, third): REQ-39, REQ-38

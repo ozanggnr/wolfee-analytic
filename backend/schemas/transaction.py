@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from schemas.common import DecimalInput, StrictModel, UtcDateTime, fixed_scale, reject_unprintable
+from schemas.common import DecimalInput, StrictModel, UtcDateTime, fixed_scale, min_scale, reject_unprintable
 
 TransactionType = Literal["BUY", "SELL", "DIVIDEND", "FEE", "DEPOSIT", "WITHDRAWAL", "SPLIT"]
 
@@ -27,6 +27,7 @@ CASH_TYPES = frozenset({"DEPOSIT", "WITHDRAWAL"})
 
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9]+(?:[.\-=][A-Za-z0-9]+)*$")
 CURRENCY_PATTERN = re.compile(r"^[A-Za-z]{3}$")
+CRYPTO_CURRENCIES = frozenset({"USDT"})  # API_CONTRACT §8.4: crypto trades only
 EXCHANGE_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
 NOTE_WHITESPACE = "\n\t"
 EARLIEST_TRADE_DATE = date(1900, 1, 1)
@@ -36,10 +37,13 @@ ZERO = Decimal(0)
 
 QuantityIn = Annotated[Decimal, DecimalInput, Field(ge=0, max_digits=24, decimal_places=8)]
 MoneyIn = Annotated[Decimal, DecimalInput, Field(ge=0, max_digits=20, decimal_places=6)]
+# Prices take 12 decimals (API_CONTRACT §8.4, DATABASE_CONTRACT §4.5.2); fees stay MoneyIn.
+PriceIn = Annotated[Decimal, DecimalInput, Field(ge=0, max_digits=28, decimal_places=12)]
 FxRateIn = Annotated[Decimal, DecimalInput, Field(gt=0, max_digits=20, decimal_places=8)]
 
 QuantityOut = Annotated[Decimal, fixed_scale(8)]
 MoneyOut = Annotated[Decimal, fixed_scale(6)]
+PriceOut = Annotated[Decimal, min_scale(6, 12)]
 FxRateOut = Annotated[Decimal, fixed_scale(8)]
 
 
@@ -48,9 +52,9 @@ class TransactionCreate(StrictModel):
     symbol: Optional[str] = Field(None, min_length=1, max_length=30)
     exchange: Optional[str] = Field(None, min_length=1, max_length=10)
     quantity: QuantityIn = ZERO
-    price: Optional[MoneyIn] = None
+    price: Optional[PriceIn] = None
     fee: MoneyIn = ZERO
-    currency: Optional[str] = Field(None, min_length=3, max_length=3)
+    currency: Optional[str] = Field(None, min_length=3, max_length=4)
     fx_rate_to_base: Optional[FxRateIn] = None
     trade_date: date
     executed_at: Optional[datetime] = None
@@ -79,8 +83,10 @@ class TransactionCreate(StrictModel):
     def validate_currency(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
+        if value.upper() in CRYPTO_CURRENCIES:
+            return value.upper()
         if not CURRENCY_PATTERN.match(value):
-            raise ValueError("currency must be a 3-letter ISO 4217 code")
+            raise ValueError("currency must be a 3-letter ISO 4217 code or USDT")
         return value.upper()
 
     @field_validator("trade_date")
@@ -151,7 +157,7 @@ class TransactionOut(BaseModel):
     symbol: Optional[str] = None
     exchange: Optional[str] = None
     quantity: QuantityOut
-    price: Optional[MoneyOut] = None
+    price: Optional[PriceOut] = None
     fee: MoneyOut
     currency: str
     fx_rate_to_base: Optional[FxRateOut] = None
