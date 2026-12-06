@@ -299,6 +299,25 @@ def test_invalid_inputs_are_rejected(kwargs):
         lens_response(compute_lens("turtle-trading", TURTLE_UP), **arguments)
 
 
+@pytest.mark.parametrize("symbol, category, currency", [
+    ("GC=F", "commodity", "USD"), ("BTC", "crypto", "USDT"), ("GRAM", "gold_tr", "TRY"),
+    ("THYAO", "bist100", "TRY"), ("BRK.B", "sp500", "USD"), ("BRK-B", "sp500", "USD"),
+    ("BILEZIK22", "gold_tr", "TRY"),
+])
+def test_canonical_symbols_of_every_category_are_accepted(symbol, category, currency):
+    history = closes_only([100 + i for i in range(220)])
+    body = lens_response(compute_lens("seykota-systematic-trend", history), symbol=symbol, category=category,
+                         currency=currency, now=NOW)
+    assert body["symbol"] == symbol and body["stance"] == "aligned"
+
+
+@pytest.mark.parametrize("symbol", ["gc=f", "GC==F", "=F", "GC=", "GC F", "A" * 21, "", None])
+def test_symbols_outside_the_contract_pattern_are_rejected(symbol):
+    with pytest.raises(ValueError, match="symbol"):
+        lens_response(compute_lens("seykota-systematic-trend", []), symbol=symbol, category="commodity",
+                      currency="USD", now=NOW)
+
+
 @pytest.mark.parametrize("value, kind, expected", [
     (D("312.5"), "price", "312.50"), (D("0.0000123"), "price", "0.00001230"), (D("-0.3921568627"), "percent", "-0.39"),
     (D("2"), "ratio", "2.00"), (D("252"), "count", "252"), (D("2.005"), "price", "2.00"),

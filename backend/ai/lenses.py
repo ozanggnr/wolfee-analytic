@@ -30,6 +30,7 @@ from ai.lens_text import (
 )
 from quant.lenses import HISTORY, LENSES, MINERVINI, LensResult, Stance, applies_to
 from quant.lenses.minervini import TREND_TEMPLATE
+from quant.symbols import MAX_SYMBOL_LENGTH
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,8 @@ GUARANTEE = "guarantee"
 PAST_TRADE_STORY = "past_trade_story"
 MALFORMED_OUTPUT = "malformed_output"
 
-_SYMBOL = re.compile(r"[A-Z0-9][A-Z0-9.\-]{0,19}")
+# Canonical symbols of all five categories (API_CONTRACT §1.5): THYAO, BRK.B, BRK-B, GC=F, BTC, GRAM.
+_SYMBOL = re.compile(r"[A-Z0-9]+(?:[.\-=][A-Z0-9]+)*")
 _CURRENCY = re.compile(r"[A-Z]{3,5}")
 _DECIMAL = re.compile(r"-?\d+(?:\.\d+)?")
 _ONE_PLACE = {PRICE: Decimal("0.01"), PERCENT: Decimal("0.01"), "ratio": Decimal("0.01")}
@@ -276,7 +278,7 @@ def lens_response(
     """
     if not applies_to(result.lens, category):
         raise LensNotApplicable(result.lens, category)
-    if not isinstance(symbol, str) or not _SYMBOL.fullmatch(symbol):
+    if not isinstance(symbol, str) or len(symbol) > MAX_SYMBOL_LENGTH or not _SYMBOL.fullmatch(symbol):
         raise ValueError("symbol must be a canonical instrument symbol")
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
