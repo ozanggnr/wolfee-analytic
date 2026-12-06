@@ -331,3 +331,36 @@ def test_valuation_does_not_depend_on_the_callers_decimal_context():
 
     assert actual == expected
     assert slices == allocation_by(expected, {"THYAO": "BIST", "AAPL": "US"})
+
+
+# Crypto (API_CONTRACT §8.4): marked in USDT, converted with USDT/TRY only.
+USDT_TRY = FxRate(base="USDT", quote="TRY", rate=D("42.5"), as_of=date(2026, 1, 9), source="binance")
+BTC = position("BTC", "USDT", "1.5", "150.6", "6325.2")
+
+
+def test_a_usdt_position_is_valued_with_the_usdt_try_rate():
+    valuation = value_positions([BTC], {"BTC": quote("BTC", "110", "USDT")}, {"USDT": USDT_TRY}, "TRY")
+    (btc,) = valuation.positions
+
+    assert (btc.market_value, btc.unrealized_pnl) == (D("165"), D("14.4"))       # 1.5 x 110; 165 - 150.6
+    assert (btc.market_value_base, btc.unrealized_pnl_base) == (D("7012.5"), D("687.3"))   # 165 x 42.5
+    assert btc.fx_rate == USDT_TRY and btc.unavailable_reason is None
+
+
+def test_usd_try_never_stands_in_for_usdt_try():
+    valuation = value_positions([BTC], {"BTC": quote("BTC", "110", "USDT")}, {"USD": USD_TRY}, "TRY")
+    assert valuation.positions[0].unavailable_reason == "missing_fx_rate"
+    assert valuation.positions[0].market_value_base is None
+
+
+def test_a_usd_quote_is_not_used_for_a_usdt_position():
+    valuation = value_positions([BTC], {"BTC": quote("BTC", "110", "USD")}, {"USDT": USDT_TRY}, "TRY")
+    assert valuation.positions[0].unavailable_reason == "quote_currency_mismatch"
+
+
+def test_usdt_amounts_convert_and_bad_codes_are_rejected():
+    assert convert_amounts([amount("USDT", "2")], {"USDT": USDT_TRY}).total_base == D("85")
+    with pytest.raises(ValueError, match="3- to 5-letter"):
+        convert_amounts([amount("USDTRY", "1")], {})
+    with pytest.raises(ValueError, match="3- to 5-letter"):
+        convert_amounts([], {}, base_currency="TR")
