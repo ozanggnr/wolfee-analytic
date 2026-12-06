@@ -166,6 +166,7 @@ class ExchangeRate(Base):
     selling = Column(Float, default=0)
     change_pct = Column(Float)  # NULL without a previous close (REQ-31 e)
     updated_at = Column(DateTime, default=utc_now_naive, onupdate=utc_now_naive, server_default=func.now())  # UTC
+    source = Column(String(30), nullable=True)  # tcmb, binance, …; NULL on rows written before §4.5.5
 
 
 class AIInsight(Base):
@@ -201,6 +202,11 @@ def _in_list(column: str, values: tuple) -> str:
     return f"{column} IN ({quoted})"
 
 
+# DATABASE_CONTRACT §4.5.1 (approved 2026-12-05, REQ-42).
+INSTRUMENT_CATEGORIES = ("gold_tr", "commodity", "bist100", "sp500", "crypto")
+QUANTITY_UNITS = ("share", "unit", "piece", "gram", "troy_oz", "coin")
+
+
 class Instrument(Base):
     """One canonical identity per tradable thing."""
     __tablename__ = "instruments"
@@ -210,15 +216,22 @@ class Instrument(Base):
     exchange = Column(String(10), nullable=False)
     provider_symbol = Column(String(30), nullable=False)
     name = Column(String(200), nullable=True)
-    currency = Column(CHAR(3), nullable=False)
+    currency = Column(String(5), nullable=False)  # 3–5 letters: TRY, USD, USDT
     asset_class = Column(String(20), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # Where the instrument is listed in the UI. is_active False = not in the category's
+    # current index list: hidden from the list, still searchable and refreshed (D10).
+    category = Column(String(10), nullable=False)
+    quantity_unit = Column(String(10), nullable=False)
 
     __table_args__ = (
         UniqueConstraint("symbol", "exchange", name="uq_instruments_symbol_exchange"),
         # One row per provider spelling (DATABASE_CONTRACT §4.2), so a cached quote
         # keyed by provider symbol resolves to exactly one instrument.
         UniqueConstraint("provider_symbol", name="uq_instruments_provider_symbol"),
+        CheckConstraint(_in_list("category", INSTRUMENT_CATEGORIES), name="ck_instruments_category"),
+        CheckConstraint(_in_list("quantity_unit", QUANTITY_UNITS), name="ck_instruments_quantity_unit"),
+        Index("ix_instruments_category_active", "category", "is_active"),
     )
 
 
@@ -257,9 +270,9 @@ class Transaction(Base):
     instrument_id = Column(Integer, ForeignKey("instruments.id", ondelete="RESTRICT"), nullable=True)
     type = Column(String(12), nullable=False)
     quantity = Column(Numeric(24, 8), nullable=False)
-    price = Column(Numeric(20, 6), nullable=True)
+    price = Column(Numeric(28, 12), nullable=True)  # 12 decimals for low-priced coins (§4.5.2)
     fee = Column(Numeric(20, 6), nullable=False, default=0, server_default=text("0"))
-    currency = Column(CHAR(3), nullable=False)
+    currency = Column(String(5), nullable=False)  # USDT allowed for crypto (§4.5.2)
     fx_rate_to_base = Column(Numeric(20, 8), nullable=True)
     trade_date = Column(Date, nullable=False)
     executed_at = Column(DateTime(timezone=True), nullable=True)
@@ -321,17 +334,39 @@ class PriceHistory(Base):
 
     id = Column(_BigIntPK, primary_key=True, autoincrement=True)
     instrument_id = Column(Integer, ForeignKey("instruments.id", ondelete="RESTRICT"), nullable=False)
-    date = Column(Date, nullable=False)  # trading day, exchange-local
-    open = Column(Numeric(20, 6), nullable=True)
-    high = Column(Numeric(20, 6), nullable=True)
-    low = Column(Numeric(20, 6), nullable=True)
-    close = Column(Numeric(20, 6), nullable=False)
-    volume = Column(Numeric(24, 2), nullable=True)
-    currency = Column(CHAR(3), nullable=False)
+    # trading day, exchange-local; crypto: the UTC day of Binance's daily candle (§4.5.3)
+    date = Column(Date, nullable=False)
+    open = Column(Numeric(28, 12), nullable=True)
+    high = Column(Numeric(28, 12), nullable=True)
+    low = Column(Numeric(28, 12), nullable=True)
+    close = Column(Numeric(28, 12), nullable=False)
+    volume = Column(Numeric(30, 8), nullable=True)  # crypto volume is in fractional coins
+    currency = Column(String(5), nullable=False)
     source = Column(String(30), nullable=False)
     fetched_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     __table_args__ = (
         UniqueConstraint("instrument_id", "date", name="uq_price_history_instrument_date"),
         CheckConstraint(PRICE_HISTORY_PRICE_CHECK, name="ck_price_history_prices"),
+    )
+
+
+class GoldPriceSnapshot(Base):
+    """DATABASE_CONTRACT §4.5.4: one row per gold_tr instrument and Istanbul day, upserted
+    on every gold refresh so it ends the day holding the day's last quote. A quote cache."""
+    __tablename__ = "gold_price_snapshots"
+
+    id = Column(_BigIntPK, primary_key=True, autoincrement=True)
+    instrument_id = Column(Integer, ForeignKey("instruments.id", ondelete="RESTRICT"), nullable=False)
+    date = Column(Date, nullable=False)  # Europe/Istanbul calendar day
+    buying_price = Column(Numeric(20, 6), nullable=False)   # alış
+    selling_price = Column(Numeric(20, 6), nullable=False)  # satış
+    change_pct = Column(Numeric(10, 4), nullable=True)      # NULL when the source shows none
+    currency = Column(String(5), nullable=False)
+    source = Column(String(30), nullable=False)
+    captured_at = Column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("instrument_id", "date", name="uq_gold_snapshot_instrument_date"),
+        CheckConstraint("buying_price > 0 AND selling_price > 0", name="ck_gold_snapshot_prices"),
     )

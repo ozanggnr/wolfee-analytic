@@ -1,9 +1,28 @@
 # Agent 2 (Backend) progress
 
-Worktree `Wolfee-backend`, branch `agent/backend`, rebased onto `integration` 59dd246 on 2026-11-16 (fast-forward). Local commits only: no push, no merge.
+Worktree `wolfee/Wolfee-backend`, branch `agent/backend`, merged `integration` de7c1f5 on 2026-12-06 (fast-forward). Local commits only: no push, no merge.
 Resume protocol: `git status`, read this file, continue from "In progress" / "Next".
+Test scripts (WSL, TESTING §2.1 agent2 names): `scratchpad/v.sh sqlite|pg|mig|migtest|seed|py`.
 
-## Current task (2026-11-16, third): REQ-39, REQ-38
+## Current task (2026-12-06): REQ-42…REQ-45 (market categories, crypto, gold, lenses)
+
+User's schedule change to D11 (for Agent 1 to record): during each market's hours, held/watched
+symbols every 15 min; full S&P 500 every 60 min; full BIST 100 every 30 min; commodities every
+30 min; unlisted hourly; crypto every 5 min via Binance; one close-of-day refresh per market.
+Target ~7,000 Yahoo requests per weekday.
+
+- [x] 1. REQ-42: migration `f5b1d9a3c742` (§4.5) + model; `services/universe.py` (lists, `diff`/`verify`/`report`
+      CLI, seed); sync with deactivation (never delete); `data/universe/sp500.csv` (503, SPY 2026-12-03) and
+      `crypto.csv` (25). **`bist100.csv` missing**: borsaistanbul.com refuses automated fetches; needs the
+      official constituent file from the user (`python -m services.universe diff --list bist100 --input <file> --write`).
+      Until then BIST keeps today's 119 listed. Unlisted: 61 US (exact list: `python -m services.universe report`).
+      Collision: GRAM (crypto Toncoin / gold gram altın).
+- [ ] 2. Workers: crypto (Binance), gold (snapshots + daily history row), Yahoo schedule.
+- [ ] 3. History backfill command (resumable, chunked).
+- [ ] 4. /api/v1/market, /categories; portfolio crypto/gold.
+- [ ] 5. /api/ai/lens/{symbol}.
+
+## Earlier task (2026-11-16, third): REQ-39, REQ-38
 
 - [x] Rebase onto `integration` 59dd246: fast-forward (cf440a2 was merged).
 - [x] REQ-39 `b4b7116`: `get_client_ip` = `Fly-Client-IP` on Fly (FLY_APP_NAME), validated; missing/invalid → shared key `fly-client-ip-missing`; locally the socket peer. CF-Connecting-IP / X-Forwarded-For never read. Every per-IP limit and security log uses it. `test_client_ip.py` (13; all fail on the old code).
