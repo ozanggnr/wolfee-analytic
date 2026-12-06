@@ -286,6 +286,24 @@ class DailyClose:
 
 
 @dataclass(frozen=True)
+class DailyBar:
+    """One completed daily bar as stored in ``price_history``.
+
+    ``close`` is always present. ``open``, ``high``, ``low`` and ``volume`` are
+    None when the source does not supply them (gold history is close-only,
+    DATABASE_CONTRACT §4.5.3); they are never filled in from the close. Crypto
+    dates are UTC days, other markets use the exchange's local day.
+    """
+
+    date: date
+    close: Decimal
+    open: Decimal | None = None
+    high: Decimal | None = None
+    low: Decimal | None = None
+    volume: Decimal | None = None
+
+
+@dataclass(frozen=True)
 class DailyIndicators:
     """Indicators of the latest close in a daily history; None where history is too short.
 
