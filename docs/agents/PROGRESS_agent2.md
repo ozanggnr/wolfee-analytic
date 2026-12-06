@@ -28,7 +28,12 @@ Target ~7,000 Yahoo requests per weekday.
       US 7 hourly + close × 564 = 4,512; BIST 16 + close × 100 + 8 + close × 19 = 1,871; commodities
       46 + close × 13 = 611; total 6,994 + held symbols (19 US / 16 BIST / 46 commodity extra ticks each).
       For Agent 1: Fly `min_machines_running = 0` stops the machine when idle, so no tick runs then.
-- [ ] 3. History backfill command (resumable, chunked).
+- [x] 3. `python -m services.history_backfill [--dry-run] [--category …] [--limit N] [--chunk-size N]`:
+      manual only, Agent 3's `backfill_history` with an upsert store (per symbol, before the next chunk).
+      A symbol whose stored history does not reach back 365 days (less 7) is fetched in full, so the
+      close-of-day rows do not mark it complete. Measured on PG16 (WSL), real Yahoo: one 50-symbol chunk
+      6.0–6.2 s, 12,500 bars, process peak RSS 156 MB (125 MB is the import baseline). Full run: 696
+      symbols = 14 chunks ≈ 14 × 6 s + 13 × 2 s pause ≈ 2 min, 696 Yahoo requests.
 - [ ] 4. /api/v1/market, /categories; portfolio crypto/gold.
 - [ ] 5. /api/ai/lens/{symbol}.
 
