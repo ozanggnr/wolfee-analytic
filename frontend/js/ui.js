@@ -291,6 +291,8 @@ function openModal(stock, options = {}) {
     if (assetFigures && !market) assetFigures.hidden = true;
     const watchButton = document.getElementById('btn-portfolio-action');
     if (watchButton && !market) watchButton.hidden = false;
+    const ledgerButton = document.getElementById('btn-ledger-add');
+    if (ledgerButton && !market) ledgerButton.hidden = true;
     if (!market) _applyStockToModal(stock, currency, false);
     else ['stat-ind-method', 'modal-prediction'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
 

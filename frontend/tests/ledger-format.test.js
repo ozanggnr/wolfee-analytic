@@ -145,3 +145,81 @@ test('buildTransactionBody reports missing and invalid fields per field', () => 
     const noCurrency = buildTransactionBody({ type: 'FEE', fee: '12', trade_date: '2026-11-14' });
     assert.ok(noCurrency.errors.currency);
 });
+
+import {
+    MARKET_EXCHANGES, exchangeForCategory, incomeAllowed, ledgerMessageField, quantityUnitText,
+    priceBasisText,
+} from '../js/core/ledger-format.js';
+
+const BUY = { type: 'BUY', quantity: '1', price: '100', trade_date: '2026-12-07' };
+
+test('a market choice is sent as the exchange, and the field shows wherever the symbol does', () => {
+    assert.deepEqual(MARKET_EXCHANGES.map((m) => m.value), ['', 'BIST', 'US', 'CMDTY', 'CRYPTO', 'TR_GOLD']);
+    assert.equal(transactionFieldsForType('BUY').exchange, 'optional');
+    assert.equal(transactionFieldsForType('DEPOSIT').exchange, 'hidden');
+    const { body } = buildTransactionBody({ ...BUY, symbol: 'gram', exchange: 'TR_GOLD', quantity_unit: 'gram' });
+    assert.equal(body.symbol, 'GRAM');
+    assert.equal(body.exchange, 'TR_GOLD');
+    assert.equal(exchangeForCategory('crypto'), 'CRYPTO');
+    assert.equal(exchangeForCategory('gold_tr'), 'TR_GOLD');
+    assert.equal(exchangeForCategory('bogus'), null);
+});
+
+test('gold coins are whole pieces; grams take up to 3 decimals', () => {
+    const coin = (quantity) => buildTransactionBody({ ...BUY, symbol: 'CEYREK', exchange: 'TR_GOLD', quantity_unit: 'piece', quantity });
+    assert.equal(coin('2').errors.quantity, undefined);
+    assert.equal(coin('1.5').errors.quantity, 'Gold coins are recorded in whole pieces.');
+    const gram = (quantity) => buildTransactionBody({ ...BUY, symbol: 'GRAM', exchange: 'TR_GOLD', quantity_unit: 'gram', quantity });
+    assert.equal(gram('2.125').errors.quantity, undefined);
+    assert.equal(gram('2.1255').errors.quantity, 'Grams take at most 3 decimals.');
+});
+
+test('crypto takes up to 8 decimals in USDT only', () => {
+    const crypto = (extra) => buildTransactionBody({ ...BUY, symbol: 'BTC', exchange: 'CRYPTO', quantity_unit: 'coin', ...extra });
+    assert.equal(crypto({ quantity: '0.12345678' }).errors.quantity, undefined);
+    assert.equal(crypto({ quantity: '0.123456789' }).errors.quantity, 'Coins take at most 8 decimals.');
+    const fee = buildTransactionBody({ type: 'FEE', fee: '1', currency: 'USDT', symbol: 'THYAO', exchange: 'BIST', trade_date: '2026-12-07' });
+    assert.equal(fee.errors.currency, 'USDT is accepted for crypto only.');
+    const cryptoFee = buildTransactionBody({ type: 'FEE', fee: '1', currency: 'usdt', symbol: 'BTC', exchange: 'CRYPTO', trade_date: '2026-12-07' });
+    assert.equal(cryptoFee.body.currency, 'USDT');
+});
+
+test('prices take up to 12 decimals', () => {
+    assert.equal(buildTransactionBody({ ...BUY, symbol: 'PEPE', price: '0.000003680001' }).body.price, '0.000003680001');
+    assert.equal(buildTransactionBody({ ...BUY, symbol: 'PEPE', price: '0.0000036800001' }).errors.price, 'At most 12 decimals.');
+});
+
+test('no dividends or splits for crypto and gold', () => {
+    assert.equal(incomeAllowed('CRYPTO'), false);
+    assert.equal(incomeAllowed('TR_GOLD'), false);
+    assert.equal(incomeAllowed('BIST'), true);
+    assert.equal(incomeAllowed(''), true);
+    const split = buildTransactionBody({ type: 'SPLIT', symbol: 'BTC', exchange: 'CRYPTO', quantity: '2', trade_date: '2026-12-07' });
+    assert.equal(split.errors.type, 'Dividends and splits are not recorded for crypto or gold.');
+});
+
+test('the API 422 message is placed on its field', () => {
+    assert.equal(ledgerMessageField('Gold coins are recorded in whole pieces.'), 'quantity');
+    assert.equal(ledgerMessageField('Quantities in grams take at most 3 decimals.'), 'quantity');
+    assert.equal(ledgerMessageField('USDT is only accepted for crypto.'), 'currency');
+    assert.equal(ledgerMessageField('BTC trades in USDT, not USD.'), 'currency');
+    assert.equal(ledgerMessageField('DIVIDEND is not recorded for BTC (crypto).'), 'type');
+    assert.equal(ledgerMessageField('GRAM is listed on several exchanges (CRYPTO, TR_GOLD); specify exchange.'), 'exchange');
+    assert.equal(ledgerMessageField('Unknown instrument: XYZ.'), 'symbol');
+    assert.equal(ledgerMessageField('fx_rate_to_base must be 1 when the trade currency equals the base currency (TRY).'), 'fx_rate_to_base');
+    assert.equal(ledgerMessageField('This portfolio has reached the limit of 5000 transactions.'), null);
+    assert.equal(ledgerMessageField(null), null);
+});
+
+test('holdings show the quantity unit and the price basis', () => {
+    assert.equal(quantityUnitText('1', 'gram'), 'gram');
+    assert.equal(quantityUnitText('2.5', 'gram'), 'grams');
+    assert.equal(quantityUnitText('3', 'piece'), 'pieces');
+    assert.equal(quantityUnitText('0.5', 'coin'), 'coins');
+    assert.equal(quantityUnitText('10', 'share'), 'shares');
+    assert.equal(quantityUnitText('1', 'troy_oz'), 'troy oz');
+    assert.equal(quantityUnitText('1', undefined), null);
+    assert.equal(priceBasisText('buy'), 'Dealer buy price');
+    assert.equal(priceBasisText('last'), 'Last price');
+    assert.equal(priceBasisText(undefined), null);
+});

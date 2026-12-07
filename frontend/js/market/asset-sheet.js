@@ -112,4 +112,19 @@ export function openAsset(item) {
 
     const watch = document.getElementById('btn-portfolio-action');
     if (watch) watch.hidden = !watchlistSupported(item.category);
+
+    // Any instrument, listed or not, can be recorded in the portfolio (D10)
+    const add = document.getElementById('btn-ledger-add');
+    if (add) {
+        add.hidden = false;
+        add.onclick = () => addToPortfolio(item);
+    }
+}
+
+function addToPortfolio(item) {
+    if (typeof window.closeModalWithAnim === 'function') window.closeModalWithAnim();
+    if (typeof window.switchTab === 'function') window.switchTab('ledger');
+    document.dispatchEvent(new CustomEvent('wolfee_ledger_prefill', {
+        detail: { symbol: item.symbol, category: item.category, quantity_unit: item.quantity_unit, currency: item.category === 'crypto' ? 'USDT' : item.currency },
+    }));
 }

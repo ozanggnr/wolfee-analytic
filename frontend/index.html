@@ -250,12 +250,20 @@
                                     <label for="ledger-tx-symbol">Symbol <span class="field-optional">(optional)</span></label>
                                     <input type="text" id="ledger-tx-symbol" name="symbol" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="ledger-tx-symbol-error ledger-tx-symbol-hint">
                                     <span class="field-error" id="ledger-tx-symbol-error" hidden></span>
-                                    <span class="field-hint" id="ledger-tx-symbol-hint">For example THYAO or AAPL</span>
+                                    <span class="field-hint" id="ledger-tx-symbol-hint">For example THYAO, AAPL, BTC or GRAM</span>
+                                    <input type="hidden" id="ledger-tx-unit" name="quantity_unit" value="">
+                                </div>
+                                <div class="field" data-field="exchange">
+                                    <label for="ledger-tx-exchange">Market <span class="field-optional">(optional)</span></label>
+                                    <select id="ledger-tx-exchange" name="exchange" aria-describedby="ledger-tx-exchange-error ledger-tx-exchange-hint"></select>
+                                    <span class="field-error" id="ledger-tx-exchange-error" hidden></span>
+                                    <span class="field-hint" id="ledger-tx-exchange-hint">Needed when a symbol is on two markets, such as GRAM</span>
                                 </div>
                                 <div class="field" data-field="quantity">
                                     <label for="ledger-tx-quantity" id="ledger-tx-quantity-label">Quantity <span class="field-optional">(optional)</span></label>
-                                    <input type="text" id="ledger-tx-quantity" name="quantity" inputmode="decimal" autocomplete="off" aria-describedby="ledger-tx-quantity-error">
+                                    <input type="text" id="ledger-tx-quantity" name="quantity" inputmode="decimal" autocomplete="off" aria-describedby="ledger-tx-quantity-error ledger-tx-quantity-hint">
                                     <span class="field-error" id="ledger-tx-quantity-error" hidden></span>
+                                    <span class="field-hint" id="ledger-tx-quantity-hint" hidden></span>
                                 </div>
                                 <div class="field" data-field="price">
                                     <label for="ledger-tx-price" id="ledger-tx-price-label">Price per unit <span class="field-optional">(optional)</span></label>
@@ -270,9 +278,9 @@
                                 </div>
                                 <div class="field" data-field="currency">
                                     <label for="ledger-tx-currency">Currency <span class="field-optional">(optional)</span></label>
-                                    <input type="text" id="ledger-tx-currency" name="currency" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="ledger-tx-currency-error ledger-tx-currency-hint">
+                                    <input type="text" id="ledger-tx-currency" name="currency" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="ledger-tx-currency-error ledger-tx-currency-hint">
                                     <span class="field-error" id="ledger-tx-currency-error" hidden></span>
-                                    <span class="field-hint" id="ledger-tx-currency-hint">Three-letter code, for example TRY</span>
+                                    <span class="field-hint" id="ledger-tx-currency-hint">Three-letter code, for example TRY, or USDT for crypto</span>
                                 </div>
                                 <div class="field" data-field="fx_rate_to_base">
                                     <label for="ledger-tx-fx">Rate to TRY <span class="field-optional">(optional)</span></label>
@@ -386,6 +394,7 @@
             <div class="modal-header-actions">
                 <h2 id="modal-title">Stock Name</h2>
                 <div class="modal-header-buttons">
+                    <button type="button" id="btn-ledger-add" class="gradient-btn" hidden>Add to portfolio</button>
                     <button type="button" id="btn-portfolio-action" class="secondary-btn" onclick="if(typeof togglePortfolioItem === 'function') togglePortfolioItem()">+ Add to Watchlist</button>
                 </div>
             </div>
