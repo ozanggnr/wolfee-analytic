@@ -42,7 +42,7 @@ async function loadChart(symbol, period, category = currentChartCategory) {
         try { data = await res.json(); } catch (err) { data = null; }
         if (!res.ok) {
             if (request !== chartRequest) return;
-            setChartMessage(chartEl, chartFailureText(res.status, data), true);
+            setChartMessage(chartEl, chartFailureText(res.status, data, currentChartCategory), true);
             return;
         }
         if (request !== chartRequest) return;
@@ -52,7 +52,8 @@ async function loadChart(symbol, period, category = currentChartCategory) {
         // A bar without a close is skipped.
         const points = ((data && data.history) || []).filter(d => d && d.time && typeof d.close === 'number' && Number.isFinite(d.close));
         if (points.length === 0) {
-            setChartMessage(chartEl, 'No price history is stored for this period.', true);
+            const M = window.WolfeeMarketFormat;
+            setChartMessage(chartEl, M ? M.noHistoryText(currentChartCategory) : 'No price history yet for this period', true);
             return;
         }
 
@@ -64,9 +65,9 @@ async function loadChart(symbol, period, category = currentChartCategory) {
 }
 
 /** Clear text for a failed chart request (404 empty, 409 ambiguous, 422 intraday). */
-function chartFailureText(status, body) {
+function chartFailureText(status, body, category) {
     const M = window.WolfeeMarketFormat;
-    return M ? M.chartErrorText(status, body) : 'Chart data is not available for this period.';
+    return M ? M.chartErrorText(status, body, category) : 'Chart data is not available for this period.';
 }
 
 /** Reads a design token from tokens.css, so the chart follows the palette. */

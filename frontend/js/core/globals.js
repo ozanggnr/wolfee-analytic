@@ -7,7 +7,7 @@ import * as fields from './market-fields.js?v=16.6';
 import { readableApiError } from './api-errors.js?v=16.6';
 import {
     priceTimeText, DATA_NOTICE, instrumentPath, chartPeriodsFor, analysisAvailable, chartErrorText,
-    analysisErrorText, DEFAULT_CHART_PERIOD,
+    analysisErrorText, DEFAULT_CHART_PERIOD, noHistoryText,
 } from './market-format.js?v=16.6';
 
 window.WolfeeSafe = Object.freeze({ escapeHTML, isValidSymbol, aiTextToHTML });
@@ -15,5 +15,5 @@ window.WolfeeFields = Object.freeze({ ...fields });
 window.WolfeeApiErrors = Object.freeze({ readableApiError });
 window.WolfeeMarketFormat = Object.freeze({
     priceTimeText, DATA_NOTICE, instrumentPath, chartPeriodsFor, analysisAvailable, chartErrorText,
-    analysisErrorText, DEFAULT_CHART_PERIOD,
+    analysisErrorText, DEFAULT_CHART_PERIOD, noHistoryText,
 });

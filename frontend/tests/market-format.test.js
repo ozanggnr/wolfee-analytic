@@ -215,7 +215,9 @@ test('the analysis panel is for BIST 100, S&P 500 and commodities', () => {
 
 test('chart errors read as clear empty states', () => {
     assert.equal(chartErrorText(422, { detail: { code: 'intraday_not_available' } }), 'Only daily periods are available for this instrument.');
-    assert.equal(chartErrorText(404, { detail: 'No data' }), 'No price history is stored for this period.');
+    assert.equal(chartErrorText(404, { detail: 'No data' }), 'No price history yet for this period');
+    assert.equal(chartErrorText(404, { detail: 'No data' }, 'sp500'), 'No price history yet for this period');
+    assert.equal(chartErrorText(404, { detail: 'No data' }, 'gold_tr'), 'History builds up daily after launch');
     assert.match(chartErrorText(409, { detail: { code: 'ambiguous_symbol' } }), /more than one market/);
     assert.equal(chartErrorText(500, '<b>x</b>'), 'Chart data is not available for this period.');
 });

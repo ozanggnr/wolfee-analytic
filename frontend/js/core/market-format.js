@@ -346,11 +346,19 @@ function errorCode(detail) {
     return null;
 }
 
+export const NO_HISTORY_TEXT = 'No price history yet for this period';
+export const GOLD_HISTORY_TEXT = 'History builds up daily after launch';
+
+/** The empty chart: gold is recorded daily from launch, so it says so. */
+export function noHistoryText(category) {
+    return category === 'gold_tr' ? GOLD_HISTORY_TEXT : NO_HISTORY_TEXT;
+}
+
 /** Text for a failed chart request; never the server's raw text. */
-export function chartErrorText(status, detail) {
+export function chartErrorText(status, detail, category = null) {
     const code = errorCode(detail);
     if (status === 422 && code === 'intraday_not_available') return 'Only daily periods are available for this instrument.';
-    if (status === 404) return 'No price history is stored for this period.';
+    if (status === 404) return noHistoryText(category);
     if (status === 409 || code === 'ambiguous_symbol') return 'This symbol is listed in more than one market, so the chart could not be chosen.';
     return 'Chart data is not available for this period.';
 }
