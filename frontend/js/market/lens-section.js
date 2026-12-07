@@ -104,7 +104,7 @@ function viewFor(body) {
 
     const times = [];
     const generated = localTimeText(body.generated_at);
-    const inputs = localTimeText(body.inputs_as_of);
+    const inputs = asOfText(body.inputs_as_of);   // a date stays a date, no invented time
     if (generated) times.push(`Generated ${generated}`);
     times.push(inputs ? `Inputs as of ${inputs}` : 'Inputs as of: Not available');
     view.append(el('p', 'ai-meta lens-meta', times.join(' · ')));
