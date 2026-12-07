@@ -62,3 +62,17 @@ Pages 1 to 5 (shell and market, stock modal, Opportunities, Watchlist and export
 - Tests: frontend 114 passed; backend 1017 passed, 7 skipped (agent4-frontend-test.db).
 - Browser (agent4-smoke.db, commodities back-filled): AEFES, A, GC=F, GRAM crypto, GRAM gold, BTC at 1440 and 390; request URLs carry category; no console errors, no horizontal scroll. GRAM gold has no stored history (404 empty state). Smoke server stopped.
 - Review page: https://claude.ai/artifact/3N9Jgma4opbEetKYmquB3Q (section "Instrument sheet by category").
+
+## Task: v16.6 hotfix and UI changes (2026-12-07)
+
+Order from the user: on `agent/frontend` from main `6a48733`, one commit per item; tests in WSL; browser check at 1440 and 390 px; review page; no merge, no push.
+
+- [x] 1. Hotfix, `953ff79`. Cause: five modules (`ledger-format`, `market-format`, `ledger-api`, `ledger-page`, `ledger-render`) imported siblings without `?v=`. The backend serves static files with `max-age=86400, stale-while-revalidate=604800`, so a browser kept an old `ledger-format.js` without `MARKET_EXCHANGES`. The export itself existed. All 11 imports stamped; version 16.6 everywhere. New `tests/module-graph.test.js` walks the graph from index.html and fails on a missing export or a missing stamp. Gold verified: `/api/v1/market?category=gold_tr` returns items (ATA buy 40911.68, sell 41954.55, end_of_day) and the view shows them.
+- [x] 2. BIST 100 and S&P 500 as a card grid (`marketCard`, `usesCards`), paging, sort and search above, `951a24a`.
+- [x] 3. Permanent sidebar removed; menu button before the logo opens a full-height overlay panel (5 categories and cross-category search); closes on selection, backdrop and Escape; same at all widths, `5a11f7f`.
+- [x] 4. Portfolio and Watchlist for signed-in users only (`js/core/tab-access.js`, tested; `js/member-tabs.js`). Tabs hidden signed out; `#portfolio` / `#watchlist` links open the sign-in dialog with a reason, and the tab opens after sign-in, `c207578`.
+- [x] 5. Insight collapsed by default; Show/Hide insight button on the right of the header; choice in localStorage `wolfee_insight_open`, `2bde04a`.
+- [x] 6. Chart 404 or empty series: "No price history yet for this period"; Turkish gold: "History builds up daily after launch" (`noHistoryText`, tested), `60cdeab`.
+- [x] Mobile card stats top-aligned, `20a71aa`.
+- [x] Verified in WSL: frontend 124 passed, backend 1017 passed, 7 skipped. Browser on the smoke DB at 1440 and 390: all 5 categories, signed out and signed in, insight collapsed then expanded and remembered after reload, no horizontal scroll; console only the expected 401 (session check signed out) and 404 (chart with no history). Review page updated (v16.6 sections).
+- Note for Agent 1: the 1-day cache plus 7-day SWR on static files makes any unversioned asset risky; suggest `no-cache` for `index.html`.
