@@ -381,7 +381,7 @@ REQ-9 (Postgres test run) is updated by §8: migrations verified, API test fixtu
 
 ## 12. Capacity for the market-categories expansion (estimate 2026-12-05, Agent 1)
 
-Scope: about **650 instruments** (9 gold, 13 commodities, 100 BIST, ~503 S&P 500, 25 crypto; plus ~80 unlisted symbols that leave the index lists but stay searchable and refreshed, D10 and DATABASE_CONTRACT §4.6; their requests are counted in §12.3) and **1 year** of daily history. These are estimates from the code and the schema, not measurements: `flyctl` could not be run from this session, so live memory was not read. Agent 2 measures after the first full refresh (below).
+Scope: **762 instruments** (9 gold, 13 commodities, 101 BIST, 503 S&P 500, 25 crypto; plus 111 unlisted symbols, 61 US and 50 BIST, that leave the index lists but stay searchable and refreshed, D10 and DATABASE_CONTRACT §4.6; their requests are counted in §12.3) and **1 year** of daily history. These are estimates from the code and the schema, not measurements: `flyctl` could not be run from this session, so live memory was not read. Agent 2 measures after the first full refresh (below).
 
 ### 12.1 Database size
 
@@ -415,16 +415,16 @@ Steady state **~250–300 MB**, peaks **~350–400 MB** with exports and refresh
 |-------|---------------|----------|-----------------------|---------|----------------------------|
 | S&P 500, full list | 09:30–16:00 ET, Mon–Fri | 60 min | 7 | 503 | ~3,500 |
 | US unlisted (D10) | same | 60 min | 7 | ~61 | ~430 |
-| BIST 100, full list | 10:00–18:00 TR, Mon–Fri | 30 min | 16 | 100 | ~1,600 |
-| BIST unlisted (D10) | same | 60 min | 8 | ~19 | ~150 |
+| BIST 100, full list | 10:00–18:00 TR, Mon–Fri | 30 min | 16 | 101 (user's list, REQ-50b) | ~1,620 |
+| BIST unlisted (D10) | same | 60 min | 8 | 50 | ~400 |
 | Commodities | Sun 18:00 – Fri 17:00 ET (~23 h per weekday) | 30 min | ~46 | 13 | ~600 |
 | Held or watched symbols (any user's ledger or watchlist) | each market's hours | 15 min | US 26, BIST 32 | H | at most 26 per held US symbol and 32 per held BIST symbol per weekday (less where a full refresh already covers that slot) |
-| Close-of-day (quote and the day's history bar) | US 16:15 ET, BIST 18:20 TR, commodities 17:15 ET | once | 1 per market | ~700 | ~700 |
+| Close-of-day (quote and the day's history bar) | US 16:15 ET, BIST 18:20 TR, commodities 17:15 ET | once | 1 per market | ~730 (564 US, 151 BIST, 13 commodities) | ~730 |
 | Crypto (Binance `/api/v3/ticker/24hr`, one call for all pairs) | always | 5 min | 288 | 25 USDT pairs + TRY pairs + `USDTTRY` | 0 Yahoo; 288 Binance requests, weight ~40 each |
 | Crypto history (Binance `/api/v3/klines` 1d) | once per UTC day | — | 1 | 25 | 0 Yahoo; 25 Binance |
 | Turkish gold (bigpara, one page) and TCMB FX | 09:00–19:00 TR, Mon–Fri | 30 min | ~20 | 1 page each | 0 Yahoo; ~20 each |
 
-**Totals per weekday: Yahoo ≈ 7,000 requests** plus the held-symbol refreshes (with 20 held US and 20 held BIST symbols, about +1,000). Previously planned schedule (D11, 2026-12-06): ≈ 25,000; the pre-expansion app with 361 symbols every 30 minutes: ≈ 6,200. One-off back-fill: ~700 requests, in chunks of 50 with a 2 s pause. Weekends: crypto only, plus commodities from Sunday 18:00 ET. Binance ≈ 313 requests per day; bigpara and TCMB ≈ 20 each. `refresh_schedule.weekday_budget` computes the same figures from the live counts.
+**Totals per weekday: Yahoo ≈ 7,290 requests** (accepted by the user 2026-12-07 after the 101-code BIST list (REQ-50b) left 50 BIST codes unlisted; was ≈ 7,000 with 100 listed and ~19 unlisted; no schedule change) plus the held-symbol refreshes (with 20 held US and 20 held BIST symbols, about +1,000). Previously planned schedule (D11, 2026-12-06): ≈ 25,000; the pre-expansion app with 361 symbols every 30 minutes: ≈ 6,200. One-off back-fill: ~760 requests, in chunks of 50 with a 2 s pause. Weekends: crypto only, plus commodities from Sunday 18:00 ET. Binance ≈ 313 requests per day; bigpara and TCMB ≈ 20 each. `refresh_schedule.weekday_budget` computes the same figures from the live counts.
 
 - **Busiest moment:** the hourly S&P 500 refresh, ~503 requests (plus ~61 unlisted on the same hour), 4 in flight: roughly 45–90 s. BIST overlaps the US session for about 30 minutes (09:30–10:00 ET = 17:30–18:00 TR).
 - **Binance:** weight ~40 per 5 minutes against a limit of 6,000 per minute; the client keeps a budget of half the limit and stops on 418.

@@ -195,6 +195,7 @@ Merged on 2026-11-16 (user instruction, order quant-ai → backend → frontend)
 - `agent/quant-ai` `f8bef1d` → `6fbb26d` (REQ-35); `agent/backend` `cf440a2` → `7bf4d6b` (REQ-36, REQ-33); `agent/frontend` `ee33aee` → `dd08370` (REQ-32, REQ-34, REQ-37; assets v=16.2). REQ-32 to REQ-37 are DONE.
 - Final verification and the deploy sequence: TESTING.md §5, DEPLOYMENT.md §2.1 and §10. New: REQ-38 (Agent 2, drop the DISCLAIMER import fallback), REQ-39 (Agent 2, client IP from `Fly-Client-IP`, DEPLOYMENT §2.1 D6), REQ-40 (Agent 4, stale CAPTCHA comment).
 - 2026-11-16: deploys move to GitHub Actions on push to `main` (user). Merged `agent/backend` `c238476` → `c9aff26` (REQ-38, REQ-39) and `agent/frontend` `0475bc8` → `3a75e0a` (REQ-40). Dockerfile without `--proxy-headers` / `--forwarded-allow-ips=*` (`037077d`), `.github/workflows/deploy.yml` (`d90f9d9`), `.gitignore` hardened (`2762671`). New REQ-41 (Agent 2, low).
+- 2026-12-07: `agent/backend` `2043b71` (REQ-42 to REQ-45, REQ-50) reviewed and merged into `integration` with `--no-ff` (`a473980`). The user accepted the new Yahoo budget of ≈ 7,290 requests per weekday (101 listed + 50 unlisted BIST codes); schedule unchanged; DEPLOYMENT §12.3 updated. REQ-47 confirmed ready for Agent 4 with the build list in its entry.
 - 2026-12-07: D11r decided by the user. `agent/quant-ai` `521d69a` (USDT codes in quant, contract symbol format in lens responses, REQ-48) reviewed and merged into `integration` with `--no-ff`. DEPLOYMENT §12.3 rewritten (≈ 7,000 Yahoo requests per weekday), §12.5 and `fly.toml`: machine always on; lens key `lens:seykota` recorded; BIST 100 list source recorded (DATABASE_CONTRACT §4.6). REQ-48 done; REQ-49 (Agent 3) and REQ-50 (Agent 2) opened.
 - 2026-12-06: D11 decided by the user (Agent 3's points at `515ba2b`). `agent/quant-ai` `515ba2b` reviewed and merged into `integration` with `--no-ff` so Agent 2 builds on it. DEPLOYMENT §12.3 rewritten with per-market schedules and real request counts (~25,000 Yahoo requests per weekday); API_CONTRACT §8.1/§8.2.1/§8.3 and TESTING §2.1 updated; REQ-43, REQ-46, REQ-47 amended; REQ-48 opened for Agent 3.
 - 2026-12-05: D10 decided by the user: non-index symbols hidden from category lists, still refreshed and valued, and findable through market search across all categories (`listed: false`). API_CONTRACT §8.1, DATABASE_CONTRACT §4.6, DEPLOYMENT §12, REQ-42/43/44/47 amended.
@@ -743,7 +744,7 @@ Needs:     The approved migration in DATABASE_CONTRACT §4.5 (one revision on e4
 Why:       Every other request in this feature depends on the schema and the universe
 Blocking:  yes, for REQ-43 to REQ-47
 Amended:   D10 (2026-12-05): deactivated instruments are not deleted and keep their category; report them as the "unlisted" set.
-Status:    open
+Status:    done — `agent/backend` `2043b71` (migration `f5b1d9a3c742` at `b9743e6`, BIST list `047f1a6`), merged into `integration` at `a473980` (2026-12-07). Seed: 762 instruments (101 + 50 unlisted BIST, 503 + 61 unlisted S&P 500, 13 commodities, 9 gold, 25 crypto); collision GRAM (crypto / gold_tr)
 
 ID:        REQ-43
 From:      Agent 1 (market categories plan, 2026-12-05)
@@ -765,7 +766,7 @@ Blocking:  yes, for real data in REQ-44, REQ-46 and REQ-47
 Amended:   D10 (2026-12-05): workers refresh active **and** inactive instruments (not only inactive ones in use); stop only for an inactive instrument with no successful quote for 30 days that is on no watchlist and in no ledger (DATABASE_CONTRACT §4.6).
 Amended:   D11 (2026-12-06): (a) is done by Agent 3 (`yf_batch.py`, `515ba2b`), but batching does not reduce Yahoo requests (one per symbol). Agent 2 schedules by market instead, DEPLOYMENT §12.3: S&P 500 every 15 min 09:25–16:30 ET, BIST every 10 min 09:55–18:30 TR, commodities every 15 min while open, each plus one close-of-day refresh; crypto every 5 min all week through Binance; gold and TCMB unchanged. No undocumented Yahoo endpoints. Log the request count per refresh and any 429 (DEPLOYMENT §12.4).
 Amended:   D11r (2026-12-07): the schedule is now: held/watched every 15 min, full S&P 500 every 60 min, full BIST 100 every 30 min, commodities every 30 min, unlisted hourly, crypto every 5 min, one close-of-day refresh per market (DEPLOYMENT §12.3). Built by Agent 2 in `services/refresh_schedule.py` on `agent/backend`.
-Status:    open (after REQ-42; Agent 3 parts (a)–(c) delivered at `515ba2b`, merged)
+Status:    done — Agent 3 (a)–(c) at `515ba2b`; Agent 2 (d)–(f) at `5750fdd` / `752e1ab`, merged at `a473980` (2026-12-07). The §12.4 measurements can only be taken after a deploy
 
 ID:        REQ-44
 From:      Agent 1 (market categories plan, 2026-12-05)
@@ -779,7 +780,7 @@ Needs:     GET /api/v1/market and /api/v1/market/categories exactly as API_CONTR
 Why:       The sidebar UI and the lens panel need these
 Blocking:  yes, for REQ-47
 Amended:   D10 (2026-12-05): category is optional when q is given; q searches all categories and returns unlisted instruments too, with `listed`; ordering and counts as API_CONTRACT §8.1. Tests: ASML found by q=asml without category, absent from category=sp500 without q.
-Status:    open (after REQ-42; lens route after REQ-46)
+Status:    done — market `3ecf64e`, lens route `4fc14d9` (its commit message says REQ-45; it is this request), merged at `a473980` (2026-12-07); smoke-tested against a seeded PG16 database: 200/400 market, 400/404/409/422 lens as §8.1–§8.2
 
 ID:        REQ-45
 From:      Agent 1 (market categories plan, 2026-12-05)
@@ -792,7 +793,7 @@ Needs:     Crypto and gold in portfolios as API_CONTRACT §8.4: quantity rules p
            price_basis. Ledger arithmetic stays Decimal and deterministic.
 Why:       Users hold gold coins and crypto
 Blocking:  no
-Status:    open (after REQ-42)
+Status:    done — API rules `68b08c5` (its commit message says REQ-44; it is this request), Agent 3 valuation in `515ba2b` / `521d69a`, merged at `a473980` (2026-12-07)
 
 ID:        REQ-46
 From:      Agent 1 (market categories plan, 2026-12-05)
@@ -829,7 +830,40 @@ Why:       New market navigation and lenses
 Blocking:  no
 Amended:   D10 (2026-12-05): a global search box over all categories (no category filter); unlisted results show "Not in the <list> list" and can still be opened and added to a watchlist or portfolio.
 Amended:   D11 (2026-12-06): no per-price source label. Show freshness only (as_of, "Delayed", "Stale"); `source` is in the API for debugging and is not displayed. One general line in the footer and in the account sheet, exactly: "Prices come from third-party public sources and may be delayed. Not investment advice." The lens panel shows `stance_label` and `missing` as returned (gold + Turtle: "Not available for this asset: needs daily highs and lows").
-Status:    open (after REQ-44; lens panel after the lens route)
+Amended:   Ready (Agent 1, 2026-12-07): the real endpoints are on `integration` at `a473980` and match API_CONTRACT §8.1, §8.2 and §8.4. Branch from `integration` (or merge it into `agent/frontend`). Build exactly:
+           1. Sidebar: replace the TR/Global switch; collapsible left sidebar, drawer below 1200 px;
+              items from GET /api/v1/market/categories in the returned order, label + count +
+              as_of; a global search box (GET /api/v1/market?q=, no category) above the list.
+           2. Category views: GET /api/v1/market?category=<c>&sort=&limit=&offset= with paging
+              (limit 1–200, default 50; show `total`), sort symbol | name | change_pct_desc |
+              change_pct_asc, in-category search with q. Show a 400 `detail` as text. Empty
+              category (items [], as_of null) shows "No prices yet", not an error. Equity rows
+              (bist100, sp500, commodity) use the `equity` fields; gold rows `gold.buy` and
+              `gold.sell` with the unit (adet / gram / ons); crypto rows `crypto.price_usdt`, `price_try` with
+              `try_basis` and `change_pct_basis` "rolling 24 h". `equity`, `gold`, `crypto` and
+              every price can be null (seen before the first refresh): show "Not available".
+              Unlisted results (`listed: false`) show "Not in the <list> list" and stay openable
+              and addable.
+           3. Portfolio units: ledger form quantity step and validation by quantity_unit (piece:
+              whole numbers ≥ 1; gram: ≤ 3 decimals; coin: ≤ 8; share/unit as today); USDT in the
+              currency list only for crypto; no DIVIDEND or SPLIT for crypto and gold_tr; show the
+              API's 422 `detail` when it still refuses (API_CONTRACT §8.4). Price input up to 12
+              decimals. Holdings show quantity with `quantity_unit` and `price_basis` ("buy" for
+              gold, "last" otherwise). Decimal strings as returned.
+           4. Lens section in the instrument modal: GET /api/ai/lens/{symbol}?lens=&category=
+              (always send category from the market item: GRAM exists in crypto and gold_tr and
+              gives 409 without it). Picker limited to the lenses of §8.3 for that category; 422
+              lens_not_applicable hides the lens; 429 shows "Try again in N s" from Retry-After;
+              500 shows its detail. Show stance_label, reasons with their cited facts beside them,
+              what_would_change, risks, missing (gold + Turtle: the returned sentence),
+              disclaimer always visible, generated_by and times in local time; plain text only.
+           5. Freshness and footer: every price shows as_of (local time) and a label from
+              `freshness` (Real-time, Delayed, End of day, Stale); no per-price source label.
+              Footer and account sheet, exactly: "Prices come from third-party public sources
+              and may be delayed. Not investment advice."
+           Tests: node --test for the formatters, unit and quantity rules, and the error mapping;
+           update the asset version; check at 1200 px and below.
+Status:    open — ready to start (Agent 4)
 
 ID:        REQ-48
 From:      Agent 1 (D11, 2026-12-06)
@@ -867,5 +901,5 @@ Needs:     (a) Stop reading REFRESH_INTERVAL_MINUTES in main.py and workers.py (
            reviewed_by in MANIFEST.json (DATABASE_CONTRACT §4.6).
 Why:       The user's decision D11r
 Blocking:  no
-Status:    open
+Status:    done — (a) `4f47ba0`; (b) `047f1a6`, 101 codes reviewed by the user, `MANIFEST.json` notes the extra code to reconcile at the next quarterly update; 50 BIST codes are now unlisted (D10). Merged at `a473980` (2026-12-07)
 ```
