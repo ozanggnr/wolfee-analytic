@@ -13,12 +13,14 @@ Merged `integration` fde4f33 (Agent 3's 521d69a, D11r) with `--no-ff`; clean.
       `price_usdt` only, so a USD fallback row gives no quote and quant reports `missing_quote`.
 - [x] 2. `4f47ba0` REQ-50a: `REFRESH_INTERVAL_MINUTES` no longer read; `start_periodic_refresh()` takes
       no interval; IMPLEMENTATION_STATUS §4 row removed; test pins it.
-- [ ] 3. REQ-50b: BIST 100 diff shown to the user (`/c/Users/ozang/Downloads/bist100.txt`, 101 codes,
-      public page). Diff only, **nothing written; waiting for the user's approval**. Result: 32 new to
-      Wolfee, 69 already listed, 50 of today's 119 would become unlisted (D10: still tradable, hourly);
-      all 101 quote on Yahoo (`.IS`). After approval: `--write`, then MANIFEST.json source/as_of/count/
-      reviewed_by (DATABASE_CONTRACT §4.6).
-- Verification (WSL): SQLite 969 passed / 7 skipped / 0 xfailed; PG16.16 API 236 passed;
+- [x] 3. REQ-50b: user approved the 101-code list as is (2026-12-07). `ca7c5ac` adds `--reviewed-by` /
+      `--note` to `diff --write`; `047f1a6` writes `data/universe/bist100.csv` (101) and MANIFEST.json
+      (source "uzmanpara.milliyet.com.tr BIST 100 list, copied manually", as_of 2026-12-07, count 101,
+      reviewed_by "Ozan", note: official index has 100, one code likely an index change; reconcile at the
+      next quarterly update). Seeds: BIST 101 listed, 50 unlisted (D10). `verify` clean.
+      Budget effect: BIST 16 × 101 + 8 × 50 + close × 151 = 2,167 (was 1,871); weekday total 7,290
+      (was 6,994). For Agent 1: DEPLOYMENT §12.3 figure.
+- Verification (WSL, after 047f1a6): SQLite 969 passed / 7 skipped / 0 xfailed; PG16.16 API 236 passed;
   migrations up/down/up clean, `alembic check` clean at `f5b1d9a3c742`; migtest 13 passed.
 
 ## Earlier task (2026-12-06): REQ-42…REQ-45 (market categories, crypto, gold, lenses)
