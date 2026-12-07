@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    CATEGORIES, categoryName, unlistedText, decimalText, priceText, countText, changeText,
+    freshnessLabel, localTimeText, freshnessLine, marketQuery, sidebarOpenFromStorage,
+    countLabel, updatedText, NOT_AVAILABLE,
+} from '../js/core/market-format.js';
+
+test('the five categories in the sidebar order', () => {
+    assert.deepEqual(CATEGORIES, ['gold_tr', 'commodity', 'bist100', 'sp500', 'crypto']);
+    assert.equal(categoryName('gold_tr'), 'Turkish Gold');
+    assert.equal(categoryName('nope'), null);
+});
+
+test('an unlisted result names the list it is not in', () => {
+    assert.equal(unlistedText('sp500'), 'Not in the S&P 500 list');
+    assert.equal(unlistedText('bist100'), 'Not in the BIST 100 list');
+    assert.equal(unlistedText(undefined), 'Not in a current list');
+});
+
+test('decimal strings are grouped and never rounded', () => {
+    assert.equal(decimalText('42360.100000'), '42,360.10');
+    assert.equal(decimalText('85.82000000'), '85.82');
+    assert.equal(decimalText('0.000012345678'), '0.000012345678');
+    assert.equal(decimalText('15.1'), '15.10');
+    assert.equal(decimalText('184.369995'), '184.369995');
+    assert.equal(decimalText('1200'), '1,200');
+    assert.equal(decimalText('-3.5'), '-3.50');
+    assert.equal(decimalText(null), null);
+    assert.equal(decimalText(12.5), null);
+    assert.equal(decimalText('1e5'), null);
+});
+
+test('a price shows its currency, a missing one shows Not available', () => {
+    assert.equal(priceText('92.330002', 'USD'), '92.330002 USD');
+    assert.equal(priceText(null, 'USD'), NOT_AVAILABLE);
+});
+
+test('a count such as volume is a whole grouped number', () => {
+    assert.equal(countText('9471518.0'), '9,471,518');
+    assert.equal(countText(null), NOT_AVAILABLE);
+});
+
+test('a change is signed and rounded to 2 decimals', () => {
+    assert.deepEqual(changeText('7.828'), { text: '+7.83%', direction: 'up' });
+    assert.deepEqual(changeText('-0.28'), { text: '-0.28%', direction: 'down' });
+    assert.deepEqual(changeText('0.001'), { text: '0.00%', direction: 'flat' });
+    assert.deepEqual(changeText(null), { text: NOT_AVAILABLE, direction: null });
+});
+
+test('freshness labels follow API_CONTRACT §8.4', () => {
+    assert.equal(freshnessLabel('realtime'), 'Real-time');
+    assert.equal(freshnessLabel('delayed'), 'Delayed');
+    assert.equal(freshnessLabel('end_of_day'), 'End of day');
+    assert.equal(freshnessLabel('stale'), 'Stale');
+    assert.equal(freshnessLabel('live'), null);
+});
+
+test('times are local; a time without a zone is read as UTC', () => {
+    const withZone = localTimeText('2026-12-07T09:54:08.396095+00:00');
+    const withoutZone = localTimeText('2026-12-07T09:54:08.396095');
+    assert.ok(withZone && withZone.includes('Dec'));
+    assert.equal(withZone, withoutZone);
+    assert.equal(localTimeText('not a time'), null);
+    assert.equal(localTimeText(null), null);
+});
+
+test('a freshness line joins the label and the time, leaving out missing parts', () => {
+    assert.match(freshnessLine('2026-12-07T09:54:08Z', 'delayed'), /^Delayed · \d+ Dec, \d{2}:\d{2}$/);
+    assert.equal(freshnessLine(null, 'stale'), 'Stale');
+    assert.equal(freshnessLine(null, null), NOT_AVAILABLE);
+});
+
+test('the market query leaves out a blank q and cuts a long one to 40 characters', () => {
+    assert.equal(marketQuery({ category: 'bist100', sort: 'symbol' }), 'category=bist100&sort=symbol&limit=50&offset=0');
+    assert.equal(marketQuery({ q: '  gram ', limit: 20 }), 'q=gram&limit=20&offset=0');
+    assert.equal(marketQuery({ category: 'bogus', q: 'x'.repeat(60) }), `q=${'x'.repeat(40)}&limit=50&offset=0`);
+    assert.equal(marketQuery({ category: 'crypto', offset: -5 }), 'category=crypto&limit=50&offset=0');
+});
+
+test('the sidebar is open unless closed was remembered', () => {
+    assert.equal(sidebarOpenFromStorage(null), true);
+    assert.equal(sidebarOpenFromStorage('1'), true);
+    assert.equal(sidebarOpenFromStorage('0'), false);
+});
+
+test('category counts and update times', () => {
+    assert.equal(countLabel(101), '101 instruments');
+    assert.equal(countLabel(1), '1 instrument');
+    assert.equal(countLabel(503), '503 instruments');
+    assert.equal(countLabel(null), NOT_AVAILABLE);
+    assert.equal(updatedText(null), 'No prices yet');
+    assert.match(updatedText('2026-12-07T09:54:08Z'), /^Updated \d+ Dec, \d{2}:\d{2}$/);
+});

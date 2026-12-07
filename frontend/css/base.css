@@ -26,7 +26,7 @@ a:hover { text-decoration: underline; }
 button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Numbers: one family, tabular figures everywhere */
-.num, .stock-price, .price-change, .rate, .gold-price, .gold-detail,
+.num, .stock-price, .price-change, .rate,
 .exchange-item span:last-child {
     font-family: var(--font-numeric);
     font-variant-numeric: tabular-nums;
@@ -115,8 +115,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #navbar-wrapper input[type="text"] { border-color: transparent; }
 #navbar-wrapper .icon-btn { background: transparent; color: var(--color-header-text); border-color: var(--color-header-divider); }
 #navbar-wrapper .icon-btn:hover { background: var(--color-header-divider); }
-#navbar-wrapper .region-label { color: var(--color-header-text); }
-#navbar-wrapper .switch input:checked + .slider { background: var(--color-header-accent); }
 #navbar-wrapper .live-status { color: var(--color-header-muted); }
 #navbar-wrapper .live-dot { background: var(--color-header-accent); }
 #navbar-wrapper .live-dot[data-state="fetching"] { background: var(--color-header-muted); }
@@ -125,7 +123,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #navbar-wrapper .gradient-btn:hover { background: var(--color-accent-hover); }
 
 /* ---------- Inputs ---------- */
-input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
+input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
     height: 36px;
     padding: 0 var(--space-3);
     background: var(--color-surface-raised);
@@ -141,7 +139,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 
 .search-container { position: relative; display: flex; align-items: center; gap: var(--space-2); }
 .search-icon-inner { position: absolute; left: var(--space-3); color: var(--color-text-secondary); pointer-events: none; }
-#search-input { width: 240px; padding-left: 34px; }
 
 /* ---------- Buttons ---------- */
 .btn, .gradient-btn, .filter-apply-btn, .filter-clear-btn, .icon-btn {
@@ -179,25 +176,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 }
 .icon-btn:hover { color: var(--color-text); background: var(--color-surface-sunken); }
 
-/* ---------- Region toggle ---------- */
-.region-toggle-wrapper { display: flex; align-items: center; gap: var(--space-2); }
-.region-label { min-width: 52px; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); text-align: right; }
-.switch { position: relative; display: inline-block; width: 36px; height: 20px; }
-.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
-.slider {
-    position: absolute; inset: 0;
-    background: var(--color-border-strong);
-    border-radius: var(--radius-round);
-    transition: background-color var(--duration-fast) var(--ease-standard);
-}
-.slider::before {
-    content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px;
-    background: var(--color-surface); border-radius: var(--radius-round);
-    transition: transform var(--duration-fast) var(--ease-standard);
-}
-.switch input:checked + .slider { background: var(--color-accent); }
-.switch input:checked + .slider::before { transform: translateX(16px); }
-.switch input:focus-visible + .slider { box-shadow: var(--focus-ring); }
 
 /* ---------- Data status ---------- */
 .live-status { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text-secondary); }
@@ -228,7 +206,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .section-badge-dot { display: none; }
 .section-heading, .hero-heading { font-size: var(--text-xl); font-weight: var(--weight-semibold); color: var(--color-text); }
 /* Section titles: a short blue bar, colour on the bar only */
-.section-heading, .section-title, .gold-section h2 {
+.section-heading, .section-title {
     padding-left: var(--space-3);
     border-left: var(--section-bar) solid var(--color-accent);
 }
@@ -247,7 +225,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 /* View switch: a short fade, none with reduced motion */
 .tab-transition { animation: view-in var(--duration-base) var(--ease-standard); }
 @keyframes view-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .tab-transition, .filter-backdrop { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .tab-transition { animation: none !important; } }
 
 /* ---------- Skip link ---------- */
 .skip-link {
@@ -326,28 +304,9 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
 .result-change { font-size: var(--text-xs); }
 .search-empty { padding: var(--space-3) var(--space-4); color: var(--color-text-secondary); font-size: var(--text-sm); }
 
-/* ---------- Filter popover ---------- */
-.filter-popover {
-    position: fixed; z-index: 70;
-    top: calc(var(--header-height) + var(--space-2));
-    right: max(var(--gutter), calc((100vw - var(--content-max)) / 2 + var(--gutter)));
-    width: 340px;
-    padding: var(--space-5);
-    background: var(--color-surface-raised);
-    border: var(--border); border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-popover);
-}
-.filter-title { margin-bottom: var(--space-4); font-size: var(--text-md); }
-.filter-grid-layout { display: flex; flex-direction: column; gap: var(--space-4); }
-.row-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-.row-inputs label { font-weight: var(--weight-regular); color: var(--color-text-secondary); font-size: var(--text-xs); }
-.filter-actions { display: flex; gap: var(--space-2); margin-top: var(--space-5); }
-.filter-actions > * { flex: 1; }
-
 /* ---------- Bottom sheet (mobile account) ---------- */
 .sheet { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; }
 .sheet-backdrop { position: absolute; inset: 0; background: var(--color-overlay); }
-.filter-backdrop { display: none; }
 .sheet-panel {
     position: relative; width: 100%;
     padding: var(--space-4) var(--gutter-mobile) calc(var(--space-6) + env(safe-area-inset-bottom));
@@ -373,30 +332,15 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
     #main-nav { height: var(--header-height-mobile); padding: 0 max(var(--gutter-mobile), env(safe-area-inset-right)) 0 max(var(--gutter-mobile), env(safe-area-inset-left)); gap: var(--space-3); }
     .nav-mobile-right { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
     .alpha-badge { display: none; }
-    /* Navigation moves to the tab bar; the header keeps logo + region switch */
+    /* Navigation moves to the tab bar; the header keeps the logo */
     .hamburger-btn { display: none; }
     .container { padding: var(--space-4) max(var(--gutter-mobile), env(safe-area-inset-right)) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-6)) max(var(--gutter-mobile), env(safe-area-inset-left)); }
 
-    input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
+    input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
         height: var(--touch-target);
         font-size: var(--text-input-mobile);
     }
 
-    /* Filters: a bottom sheet over the tab bar */
-    .filter-popover {
-        top: auto; left: 0; right: 0; bottom: 0; width: auto;
-        max-height: 85dvh; overflow-y: auto;
-        padding: var(--space-5) var(--gutter-mobile) calc(var(--space-5) + env(safe-area-inset-bottom));
-        border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-        box-shadow: var(--shadow-modal);
-    }
-    .filter-actions button { height: var(--touch-target); }
-    /* Dim the page behind the open sheet: above the header and tab bar, below the sheet */
-    .filter-popover:not(.hidden) ~ .filter-backdrop {
-        display: block; position: fixed; inset: 0; z-index: 65;
-        background: var(--color-overlay);
-        animation: view-in var(--duration-base) var(--ease-standard);
-    }
     .search-results { width: 100%; max-width: none; }
     .search-result-item { min-height: var(--touch-target); }
 

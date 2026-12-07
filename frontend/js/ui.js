@@ -133,44 +133,6 @@ function renderStockCard(stock) {
     grid.appendChild(createStockCardElement(stock, stockCardInnerHTML(stock)));
 }
 
-function renderGoldCards(goldData) {
-    let goldSection = document.getElementById('gold-section');
-    if (!goldSection) {
-        // Create it if it doesn't exist
-        goldSection = document.createElement('div');
-        goldSection.id = 'gold-section';
-        goldSection.className = 'gold-section';
-        
-        const marketView = document.getElementById('market-view');
-        const stockGrid = document.getElementById('stock-grid');
-        if (marketView && stockGrid) {
-            marketView.insertBefore(goldSection, stockGrid);
-        }
-    }
-    
-    if (!goldData || goldData.length === 0) {
-        goldSection.innerHTML = '';
-        return;
-    }
-    
-    const F = window.WolfeeFields;
-    let html = `<h2 class="section-title">Turkish gold (TRY)</h2><div class="gold-grid">`;
-    goldData.forEach(g => {
-        html += `
-            <div class="gold-card">
-                <div class="gold-name">${esc(g.display_name)}</div>
-                <div class="gold-price">${esc(F.formatPrice(g, 'selling_price', '₺'))}</div>
-                <div class="gold-detail">
-                    <span>Buy ${esc(F.formatPrice(g, 'buying_price', '₺'))}</span>
-                    ${changeHTML(g, 'gold-change')}
-                </div>
-            </div>
-        `;
-    });
-    html += `</div>`;
-    goldSection.innerHTML = html;
-}
-
 function renderExchangeRates(rates) {
     let header = document.querySelector('header');
     let wrapper = document.getElementById('exchange-ticker-wrapper');
@@ -301,7 +263,14 @@ function opportunityExtraHTML(stock) {
         + (showReason ? `<p class="reason-text">${esc(reason)}</p>` : '');
 }
 
-function openModal(stock) {
+/**
+ * Opens the instrument sheet. A market-list item (REQ-47) passes
+ * options.market: its key figures are drawn by js/market/asset-sheet.js, the
+ * legacy live price is not fetched, the chart loads only for
+ * options.chartSymbol, and the legacy AI analysis only when options.analyze.
+ */
+function openModal(stock, options = {}) {
+    const market = options.market === true;
     currentSymbol = stock.symbol;
     window.currentModalStock = stock;
     const modal = document.getElementById('stock-modal');
@@ -316,7 +285,14 @@ function openModal(stock) {
     const currency = getCurrencySymbol(stock.currency);
     
     // Show cached data immediately for instant modal open
-    _applyStockToModal(stock, currency, false);
+    const legacyStats = document.querySelector('#stock-modal .detailed-stats-grid');
+    if (legacyStats) legacyStats.hidden = market;
+    const assetFigures = document.getElementById('asset-figures');
+    if (assetFigures && !market) assetFigures.hidden = true;
+    const watchButton = document.getElementById('btn-portfolio-action');
+    if (watchButton && !market) watchButton.hidden = false;
+    if (!market) _applyStockToModal(stock, currency, false);
+    else ['stat-ind-method', 'modal-prediction'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
 
     // AI Analysis Section Injection
     let aiSection = document.getElementById('ai-analysis-section');
@@ -329,6 +305,7 @@ function openModal(stock) {
             chartControls.parentNode.insertBefore(aiSection, chartControls);
         }
     }
+    aiSection.hidden = market && options.analyze !== true;
     aiSection.innerHTML = '<button type="button" class="ai-analyze-btn">Ask Wolfee AI for analysis</button>';
     aiSection.querySelector('.ai-analyze-btn').addEventListener('click', () => askWolfeeAI(stock.symbol));
 
@@ -339,12 +316,19 @@ function openModal(stock) {
     const closeBtn = modal.querySelector('.close-modal');
     if (closeBtn) closeBtn.focus();
 
-    // Default to 1Y chart
-    if (typeof loadChart === 'function') loadChart(stock.symbol, '1y');
-    else if (typeof updateChart === 'function') updateChart('1y');
+    // Default to 1Y chart. A market item without a chart source shows that it has none.
+    const chartSymbol = market ? options.chartSymbol : stock.symbol;
+    const chartArea = document.querySelector('#stock-modal .chart-controls');
+    if (chartArea) chartArea.hidden = !chartSymbol;
+    if (chartSymbol && typeof loadChart === 'function') loadChart(chartSymbol, '1y');
+    else if (!chartSymbol && typeof setChartMessage === 'function') {
+        currentChartSymbol = null;
+        if (window.Plotly) Plotly.purge(document.getElementById('stockChart'));
+        setChartMessage(document.getElementById('stockChart'), 'A price chart is not available for this instrument.', true);
+    }
 
     // Silently fetch live price and update modal fields once it arrives
-    _fetchLivePriceForModal(stock.symbol);
+    if (!market) _fetchLivePriceForModal(stock.symbol);
 }
 
 let _modalReturnFocus = null;
@@ -606,30 +590,19 @@ window.switchTab = function(tab) {
     const opportunitiesView = document.getElementById('opportunities-view');
     const ledgerView = document.getElementById('ledger-view');
     const aiSection = document.getElementById('ai-section');
-    const goldSection = document.getElementById('gold-section');
     const sectionHeader = document.querySelector('.section-header');
-    const filterBtn = document.getElementById('filter-toggle-btn');
-    const mobileSearchbar = document.getElementById('mobile-searchbar');
-    const filterPopover = document.getElementById('filter-popover');
 
     hideEl(marketView);
     hideEl(portfolioView);
     hideEl(opportunitiesView);
     hideEl(ledgerView);
     hideEl(aiSection);
-    hideEl(goldSection);
     hideEl(sectionHeader, true);
-    hideEl(mobileSearchbar);
-    if (filterPopover) filterPopover.classList.add('hidden');
-    if (filterBtn) filterBtn.style.display = 'none';
 
     if (tab === 'market') {
-        showWithAnim(mobileSearchbar, null, 0);
         showWithAnim(sectionHeader, '', 0);
         showWithAnim(aiSection, null, 0);
-        showWithAnim(goldSection, null, 0);
         showWithAnim(marketView, null, 0);
-        if (filterBtn) filterBtn.style.display = '';
         updateAIShowMore();
     } else if (tab === 'portfolio') {
         showWithAnim(portfolioView, null, 0);
