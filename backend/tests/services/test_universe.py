@@ -127,6 +127,15 @@ def test_diff_command_prints_the_diff_and_writes_only_with_write(tmp_path, monke
     output = capsys.readouterr().out
     assert "bist100: 2 symbols" in output and "+ GARAN\tGARAN.IS" in output
     assert [e.symbol for e in universe.read_list("bist100", tmp_path)] == ["GARAN", "THYAO"]
+    record = json.loads((tmp_path / "MANIFEST.json").read_text(encoding="utf-8"))["bist100"]
+    assert record["reviewed_by"] == "pending review" and "note" not in record
+
+    universe.main(["diff", "--list", "bist100", "--input", str(source), "--write", "--source", "manual copy",
+                   "--as-of", "2026-12-07", "--reviewed-by", "Reviewer", "--note", "one extra code"])
+    record = json.loads((tmp_path / "MANIFEST.json").read_text(encoding="utf-8"))["bist100"]
+    assert (record["source"], record["as_of"], record["count"], record["reviewed_by"], record["note"]) == (
+        "manual copy", "2026-12-07", 2, "Reviewer", "one extra code")
+    assert universe.verify_manifest(tmp_path) == []
 
 
 # ------------------------------------------------------------------ seed

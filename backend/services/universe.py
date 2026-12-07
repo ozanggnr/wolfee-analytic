@@ -135,7 +135,8 @@ def _csv_field(value: str) -> str:
 
 
 def write_list(name: str, entries: tuple[ListEntry, ...], *, source: str, as_of: str,
-               reviewed_by: str = "pending review", directory: Path = UNIVERSE_DIR) -> Path:
+               reviewed_by: str = "pending review", note: Optional[str] = None,
+               directory: Path = UNIVERSE_DIR) -> Path:
     """Rewrite ``<name>.csv`` (sorted by symbol) and its MANIFEST.json entry."""
     _check_unique(entries, name)
     directory.mkdir(parents=True, exist_ok=True)
@@ -151,6 +152,8 @@ def write_list(name: str, entries: tuple[ListEntry, ...], *, source: str, as_of:
         "sha256": hashlib.sha256(payload).hexdigest(),
         "reviewed_by": reviewed_by,
     }
+    if note:
+        manifest[name]["note"] = note
     manifest_path.write_text(json.dumps(dict(sorted(manifest.items())), indent=2, ensure_ascii=False) + "\n",
                              encoding="utf-8")
     return path
@@ -394,6 +397,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     diff_cmd.add_argument("--source", help="override the source recorded in MANIFEST.json")
     diff_cmd.add_argument("--as-of", dest="as_of", help="override the as-of date (YYYY-MM-DD)")
     diff_cmd.add_argument("--write", action="store_true", help="rewrite the CSV and MANIFEST.json")
+    diff_cmd.add_argument("--reviewed-by", dest="reviewed_by", default="pending review",
+                          help="who reviewed the diff (recorded in MANIFEST.json)")
+    diff_cmd.add_argument("--note", help="free-text note recorded in MANIFEST.json")
     commands.add_parser("verify", help="check the CSV files against MANIFEST.json")
     commands.add_parser("report", help="print counts, unlisted symbols and collisions of the seed")
     args = parser.parse_args(argv)
@@ -414,7 +420,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     for entry in result.removed:
         print(f"- {entry.symbol}\t{entry.provider_symbol}\t{entry.name}")
     if args.write:
-        path = write_list(args.list, entries, source=source, as_of=as_of)
+        path = write_list(args.list, entries, source=source, as_of=as_of, reviewed_by=args.reviewed_by,
+                          note=args.note)
         print(f"wrote {path} and {MANIFEST}; review the diff and commit it on a branch")
     return 0
 
