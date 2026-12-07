@@ -5,7 +5,9 @@
 import { escapeHTML, isValidSymbol, aiTextToHTML } from './safe-html.js?v=16.4';
 import * as fields from './market-fields.js?v=16.4';
 import { readableApiError } from './api-errors.js?v=16.4';
+import { priceTimeText, DATA_NOTICE } from './market-format.js?v=16.4';
 
 window.WolfeeSafe = Object.freeze({ escapeHTML, isValidSymbol, aiTextToHTML });
 window.WolfeeFields = Object.freeze({ ...fields });
 window.WolfeeApiErrors = Object.freeze({ readableApiError });
+window.WolfeeMarketFormat = Object.freeze({ priceTimeText, DATA_NOTICE });

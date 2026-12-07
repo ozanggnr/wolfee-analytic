@@ -302,3 +302,21 @@ export function asOfText(value) {
     const day = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
     return Number.isNaN(day.getTime()) ? null : day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+// ---------- Freshness on older endpoints (REQ-47 part 5) ----------
+
+export const PRICE_TIME_NOT_AVAILABLE = 'Price time not available';
+
+/**
+ * The time and freshness line for a price from any endpoint. Older endpoints
+ * may send only updated_at, or neither; nothing is assumed in their place.
+ */
+export function priceTimeText(record) {
+    if (!record || typeof record !== 'object') return PRICE_TIME_NOT_AVAILABLE;
+    const asOf = typeof record.as_of === 'string' ? record.as_of : (typeof record.updated_at === 'string' ? record.updated_at : null);
+    const parts = [freshnessLabel(record.freshness), asOf ? localTimeText(asOf) : null].filter(Boolean);
+    return parts.length > 0 ? parts.join(' · ') : PRICE_TIME_NOT_AVAILABLE;
+}
+
+/** The one data-source line for the footer and the account sheet. */
+export const DATA_NOTICE = 'Prices come from third-party public sources and may be delayed. Not investment advice.';

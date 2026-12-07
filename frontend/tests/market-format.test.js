@@ -182,3 +182,16 @@ test('a fact dated by day shows the day, without an invented time', () => {
     assert.match(asOfText('2026-12-04T10:00:00Z'), /^4 Dec, \d{2}:\d{2}$/);
     assert.equal(asOfText(null), null);
 });
+
+import { priceTimeText, DATA_NOTICE } from '../js/core/market-format.js';
+
+test('older endpoints show the time they send and nothing invented', () => {
+    assert.match(priceTimeText({ updated_at: '2026-12-07T10:10:12Z' }), /^\d+ Dec, \d{2}:\d{2}$/);
+    assert.match(priceTimeText({ as_of: '2026-12-07T10:10:12Z', freshness: 'end_of_day' }), /^End of day · \d+ Dec, \d{2}:\d{2}$/);
+    assert.equal(priceTimeText({ price: 313 }), 'Price time not available');
+    assert.equal(priceTimeText(null), 'Price time not available');
+});
+
+test('the data notice is the exact agreed text', () => {
+    assert.equal(DATA_NOTICE, 'Prices come from third-party public sources and may be delayed. Not investment advice.');
+});

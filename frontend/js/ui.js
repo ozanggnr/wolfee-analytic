@@ -67,6 +67,12 @@ function rsiStatHTML(stock) {
  * Inner markup of a stock card. Shared by the first render and the in-place
  * update after a poll, so both show the same fields the same way.
  */
+/** Time and freshness of a price; older endpoints may send neither (REQ-47 part 5). */
+function priceTime(record) {
+    const M = window.WolfeeMarketFormat;
+    return M ? M.priceTimeText(record) : '';
+}
+
 function stockCardInnerHTML(stock, extraHTML = '') {
     const F = window.WolfeeFields;
     const name = stock.name || '';
@@ -79,6 +85,7 @@ function stockCardInnerHTML(stock, extraHTML = '') {
             <div>
                 <div class="stock-price">${esc(F.formatPrice(stock, 'price', getCurrencySymbol(stock.currency)))}</div>
                 ${changeHTML(stock, 'price-change')}
+                <div class="price-time">${esc(priceTime(stock))}</div>
             </div>
         </div>
         <div class="stats-grid">
@@ -171,6 +178,7 @@ function renderExchangeRates(rates) {
             <span class="pair">${esc(r.pair)}</span>
             <span class="rate${rate !== null && rate > 0 ? '' : ' not-available'}">${esc(rate !== null && rate > 0 ? rate.toFixed(4) : F.NOT_AVAILABLE)}</span>
             ${changeHTML(r, 'exchange-change')}
+            <span class="price-time">${esc(priceTime(r))}</span>
         `;
         item.addEventListener('click', () => openExchangeModal(r.pair, rate, F.numberField(r, 'change_pct')));
         ticker.appendChild(item);

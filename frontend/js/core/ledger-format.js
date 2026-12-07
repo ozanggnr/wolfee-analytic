@@ -131,7 +131,7 @@ export function unavailableReasonText(reason) {
     return UNAVAILABLE_REASONS[reason] || 'Could not be valued';
 }
 
-const FRESHNESS = { realtime: 'Real time', delayed: 'Delayed', end_of_day: 'End of day', stale: 'Stale' };
+const FRESHNESS = { realtime: 'Real-time', delayed: 'Delayed', end_of_day: 'End of day', stale: 'Stale' };
 
 export function freshnessText(freshness) {
     return FRESHNESS[freshness] || null;

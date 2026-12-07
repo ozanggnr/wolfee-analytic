@@ -90,7 +90,7 @@ test('freshnessText labels delayed and stale quotes', () => {
     assert.equal(freshnessText('delayed'), 'Delayed');
     assert.equal(freshnessText('stale'), 'Stale');
     assert.equal(freshnessText('end_of_day'), 'End of day');
-    assert.equal(freshnessText('realtime'), 'Real time');
+    assert.equal(freshnessText('realtime'), 'Real-time');
     assert.equal(freshnessText(undefined), null);
 });
 

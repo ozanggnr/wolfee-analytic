@@ -381,3 +381,9 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
 @media (max-width: 379px) {
     .tabbar-item { font-size: var(--text-2xs); }
 }
+
+/* ---------- Data notice: footer and account sheet (REQ-47 part 5) ---------- */
+.site-footer { margin-top: var(--space-8); padding-top: var(--space-4); border-top: var(--border); }
+.data-notice { font-size: var(--text-xs); color: var(--color-text-secondary); }
+.sheet-panel .data-notice { margin-top: var(--space-4); }
+.price-time { display: block; margin-top: 2px; font-family: var(--font-sans); font-size: var(--text-xs); color: var(--color-text-secondary); }
