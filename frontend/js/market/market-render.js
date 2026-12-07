@@ -5,8 +5,9 @@
 
 import {
     categoryName, countLabel, updatedText, priceText, changeText, freshnessLine, unlistedText,
-    unitPhrase, cryptoBasisText, cryptoQuote, NOT_AVAILABLE,
-} from '../core/market-format.js?v=16.5';
+    unitPhrase, cryptoBasisText, cryptoQuote, NOT_AVAILABLE, compactCountText, trendText, asOfText,
+} from '../core/market-format.js?v=16.8';
+import { roundDecimalString } from '../core/ledger-format.js?v=16.8';
 
 /** An element with a class and, optionally, its text. */
 export function el(tag, className = '', text = null) {
@@ -137,6 +138,67 @@ export function quoteFor(item) {
     if (item.category === 'gold_tr') return goldQuote(item);
     if (item.category === 'crypto') return cryptoQuoteEl(item);
     return equityQuote(item);
+}
+
+function cardStat(label, valueNode) {
+    const cell = el('span', 'stat-item');
+    cell.append(el('span', 'stat-label', label), valueNode);
+    return cell;
+}
+
+/**
+ * A share card (BIST 100, S&P 500): the pre-REQ-47 card in the design system.
+ * Symbol, name, price, change and time; then Volume, RSI and Trend; then the
+ * descriptive label when there is one. A button, so the list's click handler
+ * opens the sheet. Every value is set as text.
+ */
+export function marketCard(item) {
+    const li = el('li', 'market-card');
+    const card = el('button', 'stock-card');
+    card.type = 'button';
+    card.dataset.symbol = item.symbol;
+    card.dataset.category = item.category;
+    const equity = item.equity || {};
+
+    const header = el('span', 'stock-header');
+    const identity = el('span', 'symbol-group');
+    identity.append(el('span', 'stock-symbol', item.symbol), el('span', 'stock-name', item.name || item.symbol));
+    if (item.listed === false) identity.append(unlistedBadge(item));
+    const quote = el('span', 'stock-quote');
+    quote.append(valueEl('span', 'stock-price', priceText(item.price, item.currency)), changeBadge(item.change_pct),
+        el('span', 'price-time', freshnessLine(item.as_of, item.freshness)));
+    header.append(identity, quote);
+
+    const rsi = roundDecimalString(typeof equity.rsi === 'string' ? equity.rsi : null, 1);
+    const rsiValue = valueEl('span', 'stat-value', rsi === null ? NOT_AVAILABLE : rsi);
+    const rsiDate = rsi === null ? null : asOfText(equity.indicators_as_of ?? null);
+    if (rsiDate) rsiValue.append(el('small', 'indicator-asof', `as of ${rsiDate}`));
+    const trend = trendText(item.change_pct);
+    const trendValue = valueEl('span', 'stat-value', trend.text);
+    if (trend.direction === 'up') trendValue.classList.add('is-gain');
+    if (trend.direction === 'down') trendValue.classList.add('is-loss');
+
+    const stats = el('span', 'stats-grid');
+    stats.append(
+        cardStat('Volume', valueEl('span', 'stat-value is-number', compactCountText(equity.volume ?? null))),
+        cardStat('RSI', rsiValue),
+        cardStat('Trend', trendValue),
+    );
+    card.append(header, stats);
+    if (typeof equity.prediction === 'string' && equity.prediction !== '') card.append(el('span', 'signal-chip', equity.prediction));
+    li.append(card);
+    return li;
+}
+
+export function skeletonCards(count) {
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < count; i += 1) {
+        const card = el('li', 'market-card stock-card skeleton-card');
+        card.setAttribute('aria-hidden', 'true');
+        card.append(el('span', 'skeleton-line w-25 tall'), el('span', 'skeleton-line w-60'), el('span', 'skeleton-line w-40'));
+        fragment.append(card);
+    }
+    return fragment;
 }
 
 /** A row of a category list or search: identity, prices, change and time. */

@@ -7,8 +7,8 @@
  * display (REQ-34 d), as text.
  */
 
-import { NOT_AVAILABLE } from './market-fields.js';
-import { roundDecimalString } from './ledger-format.js';
+import { NOT_AVAILABLE } from './market-fields.js?v=16.8';
+import { roundDecimalString } from './ledger-format.js?v=16.8';
 
 export { NOT_AVAILABLE };
 
@@ -141,12 +141,6 @@ export function marketQuery({ category = null, q = '', sort = null, limit = PAGE
 
 // ---------- Sidebar state ----------
 
-export const SIDEBAR_STORAGE_KEY = 'wolfee_sidebar_open';
-
-/** The remembered open/closed state: open unless "0" was stored. */
-export function sidebarOpenFromStorage(stored) {
-    return stored !== '0';
-}
 
 /** "101 instruments"; "1 instrument". */
 export function countLabel(count) {
@@ -352,11 +346,19 @@ function errorCode(detail) {
     return null;
 }
 
+export const NO_HISTORY_TEXT = 'No price history yet for this period';
+export const GOLD_HISTORY_TEXT = 'History builds up daily after launch';
+
+/** The empty chart: gold is recorded daily from launch, so it says so. */
+export function noHistoryText(category) {
+    return category === 'gold_tr' ? GOLD_HISTORY_TEXT : NO_HISTORY_TEXT;
+}
+
 /** Text for a failed chart request; never the server's raw text. */
-export function chartErrorText(status, detail) {
+export function chartErrorText(status, detail, category = null) {
     const code = errorCode(detail);
     if (status === 422 && code === 'intraday_not_available') return 'Only daily periods are available for this instrument.';
-    if (status === 404) return 'No price history is stored for this period.';
+    if (status === 404) return noHistoryText(category);
     if (status === 409 || code === 'ambiguous_symbol') return 'This symbol is listed in more than one market, so the chart could not be chosen.';
     return 'Chart data is not available for this period.';
 }
@@ -368,4 +370,32 @@ export function analysisErrorText(status, detail) {
     if (status === 409 || code === 'ambiguous_symbol') return { text: 'This symbol is listed in more than one market, so it could not be analysed.', hide: false };
     if (status === 404) return { text: 'This instrument was not found.', hide: false };
     return { text: 'Wolfee AI could not answer just now. Close this panel and try again in a moment.', hide: false };
+}
+
+// ---------- Share cards (BIST 100 and S&P 500) ----------
+
+const CARD_CATEGORIES = new Set(['bist100', 'sp500']);
+
+/** Shares are shown as the card grid; gold, commodities and crypto as rows. */
+export function usesCards(category) {
+    return CARD_CATEGORIES.has(category);
+}
+
+/** A volume as the old cards showed it: 20.62M, 1.5K; "Not available" when missing. */
+export function compactCountText(value) {
+    const number = typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : null;
+    if (number === null || !Number.isFinite(number)) return NOT_AVAILABLE;
+    const abs = Math.abs(number);
+    if (abs >= 1e9) return `${(number / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${(number / 1e6).toFixed(2)}M`;
+    if (abs >= 1e3) return `${(number / 1e3).toFixed(1)}K`;
+    return String(Math.round(number));
+}
+
+const TREND_TEXT = Object.freeze({ up: 'Up today', down: 'Down today', flat: 'Unchanged today' });
+
+/** The card's Trend cell, from the day's change. */
+export function trendText(changePct) {
+    const { direction } = changeText(changePct);
+    return direction ? { text: TREND_TEXT[direction], direction } : { text: NOT_AVAILABLE, direction: null };
 }

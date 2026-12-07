@@ -346,7 +346,7 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
 
     .tabbar {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
-        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+        display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
         padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         background: var(--color-surface);
         border-top: var(--border);
@@ -387,3 +387,6 @@ fieldset legend { padding: 0; margin-bottom: var(--space-1); }
 .data-notice { font-size: var(--text-xs); color: var(--color-text-secondary); }
 .sheet-panel .data-notice { margin-top: var(--space-4); }
 .price-time { display: block; margin-top: 2px; font-family: var(--font-sans); font-size: var(--text-xs); color: var(--color-text-secondary); }
+
+/* Signed out: Portfolio and Watchlist tabs are hidden (their class sets display) */
+.tab-btn[hidden], .tabbar-item[hidden] { display: none !important; }

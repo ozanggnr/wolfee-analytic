@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
     CATEGORIES, categoryName, unlistedText, decimalText, priceText, countText, changeText,
-    freshnessLabel, localTimeText, freshnessLine, marketQuery, sidebarOpenFromStorage,
+    freshnessLabel, localTimeText, freshnessLine, marketQuery,
     countLabel, updatedText, NOT_AVAILABLE,
 } from '../js/core/market-format.js';
 
@@ -77,12 +77,6 @@ test('the market query leaves out a blank q and cuts a long one to 40 characters
     assert.equal(marketQuery({ q: '  gram ', limit: 20 }), 'q=gram&limit=20&offset=0');
     assert.equal(marketQuery({ category: 'bogus', q: 'x'.repeat(60) }), `q=${'x'.repeat(40)}&limit=50&offset=0`);
     assert.equal(marketQuery({ category: 'crypto', offset: -5 }), 'category=crypto&limit=50&offset=0');
-});
-
-test('the sidebar is open unless closed was remembered', () => {
-    assert.equal(sidebarOpenFromStorage(null), true);
-    assert.equal(sidebarOpenFromStorage('1'), true);
-    assert.equal(sidebarOpenFromStorage('0'), false);
 });
 
 test('category counts and update times', () => {
@@ -221,7 +215,9 @@ test('the analysis panel is for BIST 100, S&P 500 and commodities', () => {
 
 test('chart errors read as clear empty states', () => {
     assert.equal(chartErrorText(422, { detail: { code: 'intraday_not_available' } }), 'Only daily periods are available for this instrument.');
-    assert.equal(chartErrorText(404, { detail: 'No data' }), 'No price history is stored for this period.');
+    assert.equal(chartErrorText(404, { detail: 'No data' }), 'No price history yet for this period');
+    assert.equal(chartErrorText(404, { detail: 'No data' }, 'sp500'), 'No price history yet for this period');
+    assert.equal(chartErrorText(404, { detail: 'No data' }, 'gold_tr'), 'History builds up daily after launch');
     assert.match(chartErrorText(409, { detail: { code: 'ambiguous_symbol' } }), /more than one market/);
     assert.equal(chartErrorText(500, '<b>x</b>'), 'Chart data is not available for this period.');
 });
@@ -243,4 +239,29 @@ test('exchange rates, watchlist and opportunities show the as_of and label the A
     assert.match(priceTimeText(rate), /^Delayed · 7 Dec, \d{2}:\d{2}$/);
     assert.equal(priceTimeText({ ticker: 'THYAO', as_of: null, freshness: 'stale' }), 'Stale');
     assert.match(priceTimeText({ symbol: 'BTC', as_of: '2026-12-07T13:43:52Z', freshness: 'realtime' }), /^Real-time · /);
+});
+
+import { usesCards, compactCountText, trendText } from '../js/core/market-format.js';
+
+test('shares use the card grid; gold, commodities and crypto stay rows', () => {
+    assert.equal(usesCards('bist100'), true);
+    assert.equal(usesCards('sp500'), true);
+    assert.equal(usesCards('gold_tr'), false);
+    assert.equal(usesCards('commodity'), false);
+    assert.equal(usesCards('crypto'), false);
+});
+
+test('card volume is compact and never invented', () => {
+    assert.equal(compactCountText('20623608.0'), '20.62M');
+    assert.equal(compactCountText('1500'), '1.5K');
+    assert.equal(compactCountText('2100000000'), '2.10B');
+    assert.equal(compactCountText('950'), '950');
+    assert.equal(compactCountText(null), NOT_AVAILABLE);
+    assert.equal(compactCountText('n/a'), NOT_AVAILABLE);
+});
+
+test('card trend follows the day change', () => {
+    assert.deepEqual(trendText('-1.31'), { text: 'Down today', direction: 'down' });
+    assert.deepEqual(trendText('0.40'), { text: 'Up today', direction: 'up' });
+    assert.deepEqual(trendText(null), { text: NOT_AVAILABLE, direction: null });
 });

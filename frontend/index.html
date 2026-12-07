@@ -9,13 +9,13 @@
     <title>Wolfee Analytics</title>
 
     <!-- Self-hosted IBM Plex (fonts/, OFL-1.1); tokens first, then base and page styles -->
-    <link rel="stylesheet" href="css/tokens.css?v=16.5">
-    <link rel="stylesheet" href="css/base.css?v=16.5">
-    <link rel="stylesheet" href="css/market.css?v=16.5">
-    <link rel="stylesheet" href="css/modal.css?v=16.5">
-    <link rel="stylesheet" href="css/watchlist.css?v=16.5">
-    <link rel="stylesheet" href="css/auth.css?v=16.5">
-    <link rel="stylesheet" href="css/ledger.css?v=16.5">
+    <link rel="stylesheet" href="css/tokens.css?v=16.8">
+    <link rel="stylesheet" href="css/base.css?v=16.8">
+    <link rel="stylesheet" href="css/market.css?v=16.8">
+    <link rel="stylesheet" href="css/modal.css?v=16.8">
+    <link rel="stylesheet" href="css/watchlist.css?v=16.8">
+    <link rel="stylesheet" href="css/auth.css?v=16.8">
+    <link rel="stylesheet" href="css/ledger.css?v=16.8">
     <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
     <link rel="icon" type="image/png" href="logo_circle.png">
 </head>
@@ -29,6 +29,10 @@
     <!-- ===== HEADER ===== -->
     <header id="navbar-wrapper">
         <nav id="main-nav" aria-label="Main">
+            <button type="button" id="markets-menu" class="icon-btn nav-menu-btn" data-sidebar-toggle aria-controls="market-sidebar" aria-expanded="false" aria-label="Open markets">
+                <svg class="menu-icon-open" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+                <svg class="menu-icon-close" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
             <a href="./index.html" class="nav-logo" aria-label="Wolfee Analytics home">
                 <svg class="nav-logo-img" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
@@ -61,6 +65,30 @@
         </nav>
     </header>
 
+    <!-- Markets panel (opened from the top bar): categories and the cross-category search -->
+        <aside id="market-sidebar" class="market-sidebar" aria-labelledby="market-sidebar-title" inert>
+            <div class="sidebar-head">
+                <h2 id="market-sidebar-title" class="sidebar-title">Markets</h2>
+                <button type="button" id="sidebar-close" class="icon-btn" aria-label="Close markets" aria-controls="market-sidebar">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="field sidebar-search">
+                <label for="market-search">Search all markets</label>
+                <div class="search-field">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+                    <input type="search" id="market-search" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Symbol or name" aria-describedby="market-search-hint" aria-controls="market-search-results">
+                </div>
+                <span class="field-hint" id="market-search-hint">Searches every category, including instruments outside the current lists</span>
+            </div>
+            <div id="market-search-results" class="market-search-results" aria-live="polite" hidden></div>
+            <nav aria-label="Market categories">
+                <ul id="category-list" class="category-list"></ul>
+            </nav>
+            <div id="category-list-status"></div>
+        </aside>
+        <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
     <!-- ===== MAIN CONTENT ===== -->
     <div class="container">
         <main id="main-content" tabindex="-1">
@@ -75,7 +103,7 @@
 
             <!-- AI market insight -->
             <section id="ai-section" class="ai-card hidden" aria-labelledby="ai-title">
-                <div class="ai-header ai-header-toggle" onclick="toggleAICollapse()" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleAICollapse(); }" role="button" tabindex="0" aria-expanded="true" aria-controls="ai-body">
+                <div class="ai-header">
                     <div class="ai-header-left">
                         <div class="ai-title-group">
                             <h2 class="ai-title-text" id="ai-title">Market insight</h2>
@@ -83,10 +111,13 @@
                         </div>
                     </div>
                     <div class="ai-header-right">
-                        <svg class="ai-chevron" id="ai-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                        <button type="button" id="ai-toggle" class="secondary-btn ai-toggle" onclick="toggleAICollapse()" aria-expanded="false" aria-controls="ai-body">
+                            <span id="ai-toggle-text">Show insight</span>
+                            <svg class="ai-chevron rotated" id="ai-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                        </button>
                     </div>
                 </div>
-                <div id="ai-body">
+                <div id="ai-body" class="collapsed">
                     <div class="ai-divider"></div>
                     <div id="ai-text" aria-live="polite">
                         <span class="sr-only">Loading market insight</span>
@@ -97,37 +128,11 @@
                 </div>
             </section>
 
-            <!-- Market view (REQ-47): category sidebar, a drawer below 1200px, and the selected category -->
+            <!-- Market view: the selected category (the markets panel opens from the top bar) -->
             <div id="market-view" class="market-layout">
-                <aside id="market-sidebar" class="market-sidebar" aria-labelledby="market-sidebar-title">
-                    <div class="sidebar-head">
-                        <h2 id="market-sidebar-title" class="sidebar-title">Markets</h2>
-                        <button type="button" id="sidebar-close" class="icon-btn" aria-label="Hide markets" aria-controls="market-sidebar">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-                        </button>
-                    </div>
-                    <div class="field sidebar-search">
-                        <label for="market-search">Search all markets</label>
-                        <div class="search-field">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
-                            <input type="search" id="market-search" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Symbol or name" aria-describedby="market-search-hint" aria-controls="market-search-results">
-                        </div>
-                        <span class="field-hint" id="market-search-hint">Searches every category, including instruments outside the current lists</span>
-                    </div>
-                    <div id="market-search-results" class="market-search-results" aria-live="polite" hidden></div>
-                    <nav aria-label="Market categories">
-                        <ul id="category-list" class="category-list"></ul>
-                    </nav>
-                    <div id="category-list-status"></div>
-                </aside>
-                <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
                 <section id="category-view" class="category-view panel" aria-labelledby="category-title">
                     <div class="category-head">
-                        <button type="button" class="secondary-btn sidebar-toggle" data-sidebar-toggle aria-controls="market-sidebar" aria-expanded="true">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-                            <span class="toggle-text">Markets</span>
-                        </button>
                         <div class="category-heading">
                             <h2 id="category-title" class="section-title" tabindex="-1">BIST 100</h2>
                             <p id="category-meta" class="category-meta"></p>
@@ -549,17 +554,18 @@
     </div>
 
     <!-- ===== MODULAR SCRIPTS ===== -->
-    <script type="module" src="js/core/globals.js?v=16.5"></script>
-    <script src="js/config.js?v=16.5"></script>
-    <script src="js/auth.js?v=16.5"></script>
-    <script src="js/ui.js?v=16.5"></script>
-    <script src="js/chart.js?v=16.5"></script>
-    <script src="js/portfolio.js?v=16.5"></script>
-    <script src="js/main.js?v=16.5"></script>
-    <script type="module" src="js/ledger/ledger-page.js?v=16.5"></script>
-    <script type="module" src="js/auth-features.js?v=16.5"></script>
-    <script type="module" src="js/viewport.js?v=16.5"></script>
-    <script type="module" src="js/market/market-page.js?v=16.5"></script>
+    <script type="module" src="js/core/globals.js?v=16.8"></script>
+    <script src="js/config.js?v=16.8"></script>
+    <script src="js/auth.js?v=16.8"></script>
+    <script src="js/ui.js?v=16.8"></script>
+    <script src="js/chart.js?v=16.8"></script>
+    <script src="js/portfolio.js?v=16.8"></script>
+    <script src="js/main.js?v=16.8"></script>
+    <script type="module" src="js/ledger/ledger-page.js?v=16.8"></script>
+    <script type="module" src="js/auth-features.js?v=16.8"></script>
+    <script type="module" src="js/member-tabs.js?v=16.8"></script>
+    <script type="module" src="js/viewport.js?v=16.8"></script>
+    <script type="module" src="js/market/market-page.js?v=16.8"></script>
 
 </body>
 
