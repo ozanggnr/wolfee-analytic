@@ -12,9 +12,9 @@ import { getCategories, getMarket } from './market-api.js?v=16.6';
 import {
     CATEGORIES, DEFAULT_CATEGORY, PAGE_SIZE, SIDEBAR_STORAGE_KEY, isCategory, categoryName,
     countLabel, updatedText, sidebarOpenFromStorage, localTimeText,
-    SORT_OPTIONS, DEFAULT_SORT, isSort, rangeText, QUERY_MAX_LENGTH,
+    SORT_OPTIONS, DEFAULT_SORT, isSort, rangeText, QUERY_MAX_LENGTH, usesCards,
 } from '../core/market-format.js?v=16.6';
-import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, el } from './market-render.js?v=16.6';
+import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, marketCard, skeletonCards, el } from './market-render.js?v=16.6';
 import { openAsset } from './asset-sheet.js?v=16.6';
 
 const DRAWER_QUERY = window.matchMedia('(max-width: 1199px)');
@@ -181,8 +181,12 @@ async function loadView({ quiet = false } = {}) {
     if (!rows || !status) return;
     const request = ++state.viewRequest;
     renderViewHeader();
+    const cards = usesCards(state.category);
+    rows.classList.toggle('market-rows', !cards);
+    rows.classList.toggle('stock-grid-style', cards);
+    rows.classList.toggle('market-cards', cards);
     if (!quiet) {
-        rows.replaceChildren(skeletonRows(8));
+        rows.replaceChildren(cards ? skeletonCards(6) : skeletonRows(8));
         rows.setAttribute('aria-busy', 'true');
         status.replaceChildren();
     }
@@ -214,7 +218,7 @@ async function loadView({ quiet = false } = {}) {
             : 'No prices yet'));
         return;
     }
-    rows.replaceChildren(...items.map((item) => marketRow(item)));
+    rows.replaceChildren(...items.map((item) => (cards ? marketCard(item) : marketRow(item))));
 }
 
 // ---------- Paging, sorting and search within the category ----------

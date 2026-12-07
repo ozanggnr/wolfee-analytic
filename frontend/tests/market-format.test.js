@@ -244,3 +244,28 @@ test('exchange rates, watchlist and opportunities show the as_of and label the A
     assert.equal(priceTimeText({ ticker: 'THYAO', as_of: null, freshness: 'stale' }), 'Stale');
     assert.match(priceTimeText({ symbol: 'BTC', as_of: '2026-12-07T13:43:52Z', freshness: 'realtime' }), /^Real-time · /);
 });
+
+import { usesCards, compactCountText, trendText } from '../js/core/market-format.js';
+
+test('shares use the card grid; gold, commodities and crypto stay rows', () => {
+    assert.equal(usesCards('bist100'), true);
+    assert.equal(usesCards('sp500'), true);
+    assert.equal(usesCards('gold_tr'), false);
+    assert.equal(usesCards('commodity'), false);
+    assert.equal(usesCards('crypto'), false);
+});
+
+test('card volume is compact and never invented', () => {
+    assert.equal(compactCountText('20623608.0'), '20.62M');
+    assert.equal(compactCountText('1500'), '1.5K');
+    assert.equal(compactCountText('2100000000'), '2.10B');
+    assert.equal(compactCountText('950'), '950');
+    assert.equal(compactCountText(null), NOT_AVAILABLE);
+    assert.equal(compactCountText('n/a'), NOT_AVAILABLE);
+});
+
+test('card trend follows the day change', () => {
+    assert.deepEqual(trendText('-1.31'), { text: 'Down today', direction: 'down' });
+    assert.deepEqual(trendText('0.40'), { text: 'Up today', direction: 'up' });
+    assert.deepEqual(trendText(null), { text: NOT_AVAILABLE, direction: null });
+});

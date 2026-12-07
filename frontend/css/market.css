@@ -356,3 +356,26 @@
     .pager-buttons { width: 100%; }
     .pager-buttons button { flex: 1; }
 }
+
+/* ---------- Share cards in a category view (BIST 100, S&P 500) ---------- */
+.market-cards { margin: 0; padding: var(--space-4) 0 0; list-style: none; border-top: var(--border); }
+.market-card { min-width: 0; display: flex; }
+.market-cards .stock-card {
+    width: 100%; text-align: left; font: inherit; color: inherit;
+    min-height: var(--touch-target);
+}
+.market-cards .stock-header, .market-cards .stats-grid, .market-cards .symbol-group,
+.market-cards .stock-quote, .market-cards .stat-item { display: flex; }
+.market-cards .stats-grid { display: grid; }
+.market-cards .symbol-group, .market-cards .stat-item { flex-direction: column; }
+.market-cards .stock-quote { flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; }
+.market-cards .stock-quote .price-change { align-self: flex-end; }
+.market-cards .stock-price { font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
+.market-cards .stock-price.not-available { font-family: var(--font-sans); }
+.market-cards .price-time { font-size: var(--text-xs); color: var(--color-text-secondary); white-space: nowrap; }
+.market-cards .stat-label { font-size: var(--text-xs); color: var(--color-text-secondary); }
+.market-cards .stat-value { font-size: var(--text-sm); color: var(--color-text); }
+.market-cards .stat-value.is-number:not(.not-available) { font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
+.market-cards .stat-value.is-gain { color: var(--color-gain); }
+.market-cards .stat-value.is-loss { color: var(--color-loss); }
+.market-cards .unlisted-badge { align-self: flex-start; margin-top: var(--space-1); }
