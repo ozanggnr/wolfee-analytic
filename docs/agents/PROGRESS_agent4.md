@@ -79,4 +79,5 @@ Order from the user: on `agent/frontend` from main `6a48733`, one commit per ite
 
 ## Task: mobile markets panel below the top bar (2026-12-07)
 - [x] Panel and backdrop start under the top bar below 1200px (measured `--panel-top`, safe-area aware); menu button toggles hamburger/X; page scroll locked (html and body overflow hidden); menu button no longer overlaps the logo (margin fixed for the 12px mobile gap); desktop unchanged. Asset version 16.7. Frontend tests 124 passed (WSL).
-- [ ] Browser check at 360/390/430/1440 with the panel open and closed, and review page screenshots: pending. The smoke server was stopped by Claude Code for low system memory before the check.
+- [x] Browser check on the smoke DB (one uvicorn worker) at 360/390/430/1440, panel open and closed, page scrolled: top bar and logo stay visible and on top, panel and backdrop start at 56px, X toggles, no scroll behind, 8px button-logo gap, desktop unchanged; console only the expected 401. Review page updated (#panel168).
+- [x] Fix found in the check, `314ede0`: overflow hidden on body made body the sticky top bar's scroll box, so with the page scrolled the bar left the screen. Only html is locked now; scrollbar-gutter: stable stops the desktop shift. Asset version 16.8. Frontend 124 passed.
