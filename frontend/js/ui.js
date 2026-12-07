@@ -293,6 +293,8 @@ function openModal(stock, options = {}) {
     if (watchButton && !market) watchButton.hidden = false;
     const ledgerButton = document.getElementById('btn-ledger-add');
     if (ledgerButton && !market) ledgerButton.hidden = true;
+    const lensSection = document.getElementById('lens-section');
+    if (lensSection && !market) lensSection.hidden = true;
     if (!market) _applyStockToModal(stock, currency, false);
     else ['stat-ind-method', 'modal-prediction'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
 

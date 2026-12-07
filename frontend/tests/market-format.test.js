@@ -137,3 +137,48 @@ test('the legacy chart and watchlist are offered only where they serve the symbo
     assert.equal(watchlistSupported('crypto'), false);
     assert.equal(watchlistSupported('gold_tr'), false);
 });
+
+import { lensesFor, stanceClass, lensSourceLabel, factValueText, lensErrorText } from '../js/core/market-format.js';
+
+test('only the lenses that apply to a category are offered (§8.3)', () => {
+    const ids = (c) => lensesFor(c).map((l) => l.id);
+    assert.deepEqual(ids('bist100'), ['darvas-box', 'turtle-trading', 'seykota-systematic-trend', 'minervini-vcp']);
+    assert.deepEqual(ids('sp500'), ['darvas-box', 'turtle-trading', 'seykota-systematic-trend', 'minervini-vcp']);
+    assert.deepEqual(ids('crypto'), ['turtle-trading', 'seykota-systematic-trend']);
+    assert.deepEqual(ids('commodity'), ['turtle-trading', 'seykota-systematic-trend']);
+    assert.deepEqual(ids('gold_tr'), ['turtle-trading', 'seykota-systematic-trend']);
+    assert.deepEqual(ids('bogus'), []);
+});
+
+test('the source badge reads AI generated or Template', () => {
+    assert.equal(lensSourceLabel({ generated_by: 'gemini-2.5-flash', is_fallback: false }), 'AI generated');
+    assert.equal(lensSourceLabel({ generated_by: 'template', is_fallback: false }), 'Template');
+    assert.equal(lensSourceLabel({ generated_by: 'gemini-2.5-flash', is_fallback: true }), 'Template');
+    assert.equal(lensSourceLabel(null), null);
+    assert.equal(stanceClass('aligned'), 'is-aligned');
+    assert.equal(stanceClass('whatever'), 'is-insufficient');
+});
+
+test('fact values carry their unit', () => {
+    assert.equal(factValueText({ value: '312.50', unit: 'TRY' }), '312.50 TRY');
+    assert.equal(factValueText({ value: '12.5', unit: '%' }), '12.50%');
+    assert.equal(factValueText({ value: '252', unit: 'sessions' }), '252 sessions');
+    assert.equal(factValueText({ value: 'rising', unit: null }), 'rising');
+    assert.equal(factValueText({ value: null, unit: 'TRY' }), NOT_AVAILABLE);
+});
+
+test('lens errors: 422 hides the lens, 429 uses the retry time', () => {
+    assert.deepEqual(lensErrorText({ status: 422, detail: { code: 'lens_not_applicable' } }), { text: 'This view does not apply to this instrument.', hideLens: true });
+    assert.equal(lensErrorText({ status: 429, retryAfter: 30 }).text, 'Too many requests. Try again in 30 s.');
+    assert.equal(lensErrorText({ status: 429, retryAfter: null }).text, 'Too many requests. Try again shortly.');
+    assert.equal(lensErrorText({ status: 404, detail: 'Unknown symbol.' }).text, 'Unknown symbol.');
+    assert.equal(lensErrorText({ status: 500, detail: '<b>x</b>' }).text, 'The lens view is unavailable.');
+});
+
+import { asOfText } from '../js/core/market-format.js';
+
+test('a fact dated by day shows the day, without an invented time', () => {
+    assert.equal(asOfText('2026-12-04'), '4 Dec 2026');
+    assert.match(asOfText('2026-12-04T10:00:00Z'), /^4 Dec, \d{2}:\d{2}$/);
+    assert.equal(asOfText(null), null);
+});

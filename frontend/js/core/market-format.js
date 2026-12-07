@@ -233,3 +233,72 @@ export function cryptoQuote(item) {
     if (crypto && typeof crypto.price_usdt === 'string') return { value: crypto.price_usdt, currency: 'USDT' };
     return { value: item ? item.price : null, currency: item && item.currency ? item.currency : null };
 }
+
+// ---------- Investor lenses (REQ-47 part 4, API_CONTRACT §8.2-§8.3) ----------
+
+export const LENSES = Object.freeze([
+    { id: 'darvas-box', name: 'Darvas Box', categories: ['bist100', 'sp500'] },
+    { id: 'turtle-trading', name: 'Turtle Trading', categories: ['bist100', 'sp500', 'commodity', 'crypto', 'gold_tr'] },
+    { id: 'seykota-systematic-trend', name: 'Seykota trend', categories: ['gold_tr', 'commodity', 'bist100', 'sp500', 'crypto'] },
+    { id: 'minervini-vcp', name: 'Minervini VCP', categories: ['bist100', 'sp500'] },
+]);
+
+/** The lenses that apply to a category (§8.3); other lenses are not offered. */
+export function lensesFor(category) {
+    return LENSES.filter((lens) => lens.categories.includes(category));
+}
+
+const STANCE_CLASSES = Object.freeze({
+    aligned: 'is-aligned', mixed: 'is-mixed', not_aligned: 'is-not-aligned', insufficient_data: 'is-insufficient',
+});
+
+export function stanceClass(stance) {
+    return STANCE_CLASSES[stance] || 'is-insufficient';
+}
+
+/** "AI generated" or "Template", from generated_by and is_fallback. */
+export function lensSourceLabel(body) {
+    if (!body || typeof body !== 'object') return null;
+    if (body.is_fallback === true || body.generated_by === 'template') return 'Template';
+    return typeof body.generated_by === 'string' && body.generated_by !== '' ? 'AI generated' : null;
+}
+
+/** A fact value with its unit: "312.50 TRY", "12.5%", "252 sessions"; text values as sent. */
+export function factValueText(fact) {
+    if (!fact || fact.value === null || fact.value === undefined || fact.value === '') return NOT_AVAILABLE;
+    const value = decimalText(String(fact.value)) ?? String(fact.value);
+    if (!fact.unit) return value;
+    return fact.unit === '%' ? `${value}%` : `${value} ${fact.unit}`;
+}
+
+/**
+ * The text for a failed lens request. 422 hides the lens (it does not apply);
+ * 429 gives the retry time; anything else is the API's text or a fixed line.
+ *
+ * @returns {{ text: string, hideLens: boolean }}
+ */
+export function lensErrorText(result) {
+    const detail = result ? result.detail : null;
+    if (result && result.status === 422 && detail && detail.code === 'lens_not_applicable') {
+        return { text: 'This view does not apply to this instrument.', hideLens: true };
+    }
+    if (result && result.status === 429) {
+        const wait = Number.isInteger(result.retryAfter) ? result.retryAfter : null;
+        return { text: wait === null ? 'Too many requests. Try again shortly.' : `Too many requests. Try again in ${wait} s.`, hideLens: false };
+    }
+    if (result && result.status === 409 && detail && detail.code === 'ambiguous_symbol') {
+        return { text: 'This symbol is on more than one market. Open it from its category.', hideLens: false };
+    }
+    if (result && result.status === 0 && typeof result.error === 'string') return { text: result.error, hideLens: false };
+    if (result && (result.status === 400 || result.status === 404) && typeof detail === 'string') return { text: detail, hideLens: false };
+    return { text: 'The lens view is unavailable.', hideLens: false };
+}
+
+/** A fact's as_of: a date ("2026-12-04") stays a date, a time is shown in local time. */
+export function asOfText(value) {
+    if (typeof value !== 'string') return null;
+    const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!date) return localTimeText(value);
+    const day = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
+    return Number.isNaN(day.getTime()) ? null : day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}

@@ -10,6 +10,7 @@ import {
 } from '../core/market-format.js?v=16.4';
 import { formatDecimal } from '../core/ledger-format.js?v=16.4';
 import { el, valueEl, changeBadge, unlistedBadge } from './market-render.js?v=16.4';
+import { renderLensSection } from './lens-section.js?v=16.4';
 
 function figure(label, valueNode) {
     const item = el('div', 'ds-item');
@@ -109,6 +110,7 @@ export function openAsset(item) {
     if (item.listed === false) box.append(unlistedBadge(item));
     box.append(grid);
     box.hidden = false;
+    renderLensSection(item);
 
     const watch = document.getElementById('btn-portfolio-action');
     if (watch) watch.hidden = !watchlistSupported(item.category);
