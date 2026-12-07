@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import INSTRUMENT_CATEGORIES, ExchangeRate, GoldPriceSnapshot, Instrument, StockData
@@ -140,6 +140,28 @@ async def load(db: AsyncSession) -> Cache:
     return Cache(instruments, stock, gold, rates)
 
 
+async def load_one(db: AsyncSession, instrument: Instrument) -> Cache:
+    """A Cache holding only what ``market_item`` needs for one instrument."""
+    stock, gold = {}, {}
+    if instrument.category == "gold_tr":
+        gold = await gold_repository.latest_snapshots(db, [instrument.id])
+    else:
+        spellings = {instrument.symbol.upper(), instrument.provider_symbol.upper()}
+        rows = (await db.scalars(
+            select(StockData).where(StockData.market_type == MARKET_TYPES[instrument.category],
+                                    func.upper(StockData.symbol).in_(spellings))
+            .order_by(StockData.updated_at.asc(), StockData.id.asc()))).all()
+        for row in rows:   # oldest first, so the newest row per key wins
+            stock[(row.market_type, row.symbol.upper())] = row
+    rates = {}
+    if instrument.category == "crypto":
+        for rate in (await db.scalars(select(ExchangeRate).where(ExchangeRate.pair.in_(["USDT/TRY", "USD/TRY"])))).all():
+            value = _dec(rate.selling)
+            if value is not None and Decimal(value) > 0:
+                rates[rate.pair] = Decimal(value)
+    return Cache([instrument], stock, gold, rates)
+
+
 def _stock_row(cache: Cache, instrument: Instrument) -> Optional[StockData]:
     market_type = MARKET_TYPES[instrument.category]
     for spelling in (instrument.symbol, instrument.provider_symbol):
@@ -147,6 +169,11 @@ def _stock_row(cache: Cache, instrument: Instrument) -> Optional[StockData]:
         if row is not None:
             return row
     return None
+
+
+def stored_row(cache: Cache, instrument: Instrument) -> Optional[StockData]:
+    """The newest stored ``stock_data`` row of an equity, commodity or crypto instrument."""
+    return _stock_row(cache, instrument)
 
 
 # ------------------------------------------------------------------ items
