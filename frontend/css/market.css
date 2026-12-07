@@ -254,8 +254,13 @@
 .market-search-results .grid-message { padding: 0; margin: 0; border: 0; background: none; text-align: left; font-size: var(--text-xs); }
 .market-search-results .grid-message.inline-error { padding: var(--space-2) var(--space-3); }
 .market-result-list { margin: 0; padding: 0; list-style: none; border: var(--border); border-radius: var(--radius-input); overflow: hidden; }
-.market-result { align-items: flex-start; padding: var(--space-2) var(--space-3); }
-.market-result .result-quote { gap: 2px; }
+/* The sidebar is narrow: identity above, quote below */
+.market-result { flex-direction: column; align-items: stretch; gap: var(--space-1); padding: var(--space-2) var(--space-3); }
+.market-result .result-name { white-space: normal; }
+.market-result .result-quote { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.market-result .mr-pair { justify-content: flex-start; }
+.market-result .result-quote, .market-result .result-time { text-align: left; }
+.market-result .result-time { flex-basis: 100%; }
 .result-category, .result-time { font-size: var(--text-xs); color: var(--color-text-secondary); }
 .unlisted-badge { align-self: flex-start; margin-top: var(--space-1); white-space: normal; }
 
@@ -265,7 +270,7 @@
 .category-view { min-width: 0; padding: var(--space-5); }
 .category-head { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); }
 .category-heading { min-width: 0; }
-.category-heading h2:focus { outline: none; }
+.category-heading h2:focus, .category-heading h2:focus-visible { outline: none; box-shadow: none; }
 .category-meta { margin-top: 2px; font-size: var(--text-sm); color: var(--color-text-secondary); }
 .sidebar-toggle { flex-shrink: 0; }
 .market-layout:not(.sidebar-collapsed) .sidebar-toggle { display: none; }
@@ -292,7 +297,7 @@
 /* Key figures of a market item on the instrument sheet */
 .asset-figures { margin-bottom: var(--space-4); }
 .asset-figures .unlisted-badge { margin: 0 0 var(--space-3); }
-.ds-time { font-family: var(--font-sans); }
+.ds-val.ds-time { font-family: var(--font-sans); font-variant-numeric: normal; }
 
 /* Below 1200px the sidebar is a drawer over a dimmed backdrop */
 @media (max-width: 1199px) {

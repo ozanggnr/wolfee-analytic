@@ -44,3 +44,10 @@ Order from the user, one commit each: 1 REQ-32 Portfolio page, 2 REQ-34 (a) AI b
 
 ## Earlier: UI redesign phase B (merged as `10318c3`)
 Pages 1 to 5 (shell and market, stock modal, Opportunities, Watchlist and export, account dialog), tokens and self-hosted IBM Plex, asset version 16.0. Verified 2026-11-15: frontend 41 passed, backend 583 passed, every page at 1440 and 390 px.
+
+## REQ-47 (2026-12-07) — on integration fd588d6
+- Part 1 3226f8d sidebar + drawer + cross-category search; part 2 88f3d96 category views; part 3 9b22f23 portfolio units/market/422 per field; part 4 492676d lens section; part 5 35c33a5 freshness + data notice; then CSS polish commit. Assets v16.4.
+- Tests: frontend 107 passed (WSL node); backend 969 passed, 7 skipped (agent4-frontend-test.db).
+- Browser (real backend, agent4-smoke.db, seeded + 3 BIST back-filled): all 5 categories, cross-category search (GRAM in both, unlisted A badge), crypto + gold portfolio buys, lens at 1440 and 390. No horizontal scroll at 390.
+- Screenshots in the session scratchpad (req47/d*.png, m*.png); review page NOT yet updated.
+- Open for Agent 1: /api/exchange-rates, /api/watchlist, /api/opportunities send no freshness (watchlist/opportunities no time): UI shows "Price time not available". Legacy /api/chart and /api/analyze append .IS, so the sheet has no chart for S&P 500, crypto, gold; AI analysis only for BIST 100. Watchlist cannot hold crypto/gold (hidden there).
