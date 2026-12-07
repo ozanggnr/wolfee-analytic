@@ -288,7 +288,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
         elif path.startswith("/api/auth/"):
             response.headers["Cache-Control"] = "no-store, private"
-        elif path in ("/", "/index.html"):
+        elif path == "/" or path.endswith(".html"):
+            # The page is always revalidated (ETag), so a deploy's new ?v=
+            # asset stamps reach the browser at once (R1.1).
             response.headers["Cache-Control"] = "no-cache, must-revalidate"
 
         # 5. Inject Comprehensive HTTP Security Headers
