@@ -76,3 +76,7 @@ Order from the user: on `agent/frontend` from main `6a48733`, one commit per ite
 - [x] Mobile card stats top-aligned, `20a71aa`.
 - [x] Verified in WSL: frontend 124 passed, backend 1017 passed, 7 skipped. Browser on the smoke DB at 1440 and 390: all 5 categories, signed out and signed in, insight collapsed then expanded and remembered after reload, no horizontal scroll; console only the expected 401 (session check signed out) and 404 (chart with no history). Review page updated (v16.6 sections).
 - Note for Agent 1: the 1-day cache plus 7-day SWR on static files makes any unversioned asset risky; suggest `no-cache` for `index.html`.
+
+## Task: mobile markets panel below the top bar (2026-12-07)
+- [x] Panel and backdrop start under the top bar below 1200px (measured `--panel-top`, safe-area aware); menu button toggles hamburger/X; page scroll locked (html and body overflow hidden); menu button no longer overlaps the logo (margin fixed for the 12px mobile gap); desktop unchanged. Asset version 16.7. Frontend tests 124 passed (WSL).
+- [ ] Browser check at 360/390/430/1440 with the panel open and closed, and review page screenshots: pending. The smoke server was stopped by Claude Code for low system memory before the check.
