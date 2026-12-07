@@ -40,7 +40,8 @@ Resume: `git -C ../wolfee-integration status`, read this file, continue with "In
 - [x] D11r (2026-12-07, user): reviewed and merged `agent/quant-ai` `521d69a` (`a9e92c2`, REQ-48 done); DEPLOYMENT §12.3 (≈ 7,000 Yahoo/weekday), §12.5 + `fly.toml` always on, `lens:seykota` key, BIST 100 list source; REQ-49 (Agent 3), REQ-50 (Agent 2) opened (`6998535`). WSL: 874 / 76 / 194 passed, migrations clean. Not pushed.
 - [x] Backend merge (2026-12-07, user): reviewed `agent/backend` `2043b71`, merged with `--no-ff` (`a473980`); Yahoo budget ≈ 7,290/weekday accepted, DEPLOYMENT §12.3 and scope updated; REQ-42–45 and REQ-50 done; REQ-47 confirmed ready with the build list in COORDINATION. WSL: 969 / 76 / 236 passed, migrations clean, seed idempotent (762 / 0), universe verify OK, endpoint smoke OK. Not pushed.
 - [x] D12 (2026-12-07, user): reviewed `agent/backend` `cf16b2c`, merged with `--no-ff` (`5bbcfff`); API_CONTRACT §8.5 approved; watchlist crypto/gold and BRK.B lookup deferred (REQ-51, REQ-52 Agent 2; REQ-53 Agent 4); REQ-47 amended. WSL: 1017 / 76 / 284 passed, migrations clean. Not pushed.
-- Next: merge `agent/frontend` when Agent 4 reports REQ-47 and REQ-53 (first part); §12.4 checks after the next deploy (the user decides when; `f5b1d9a3c742` runs in the release command).
+- [x] Release R1 (2026-12-07, user): reviewed and merged `agent/frontend` `a71970a` (`b819423`), merged `origin/main` LICENSE (`b4d9875`); WSL 1017 / 114 / 284 passed, migrations clean, seed idempotent; production-shaped release rehearsal clean; browser smoke 1440 + 390 px passed; DEPLOYMENT §10.4 runbook; REQ-47 and REQ-53 (first part) closed; REQ-54, REQ-55 opened; `main` fast-forwarded. Not pushed.
+- Next: the user pushes and deploys (§10.4); after the deploy: history back-fill, §12.4 checks; next release: REQ-51, REQ-52, REQ-53 second part, REQ-54, REQ-55.
 
 ## Next (only after approval)
 - User: DEPLOYMENT §10.1 U1–U8, then pushes `main` (U9)

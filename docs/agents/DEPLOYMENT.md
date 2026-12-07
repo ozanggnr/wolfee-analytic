@@ -359,6 +359,33 @@ fly logs -a wolfee-analytic --no-tail | grep -ciE 'token=|reset-password\?|verif
 
 Rollback: `fly releases -a wolfee-analytic`, then `fly deploy --image <previous image>`; or `fly scale count 0 -a wolfee-analytic` to take the app offline. Data is disposable (§5).
 
+### 10.4 Release 2026-12-07: market categories, crypto, gold, lenses (`main` = `integration` @ the release commit)
+
+**Deploy path.** The repository has no `FLY_API_TOKEN` secret (checked 2026-12-07), so a push runs the tests and **skips** the deploy with a warning (`deploy.yml`). Either add the secret (§10.1) before pushing, or push and then deploy by hand from the `main` checkout: `fly deploy -c fly.toml -a wolfee-analytic`.
+
+**Release command** (`fly.toml`): `alembic upgrade head && python -m services.instrument_service`. Rehearsed on a copy shaped like production (schema built by `main` @ `6250530`, its 361-instrument seed, a user, a portfolio, 7 transactions, 85,918 history rows, watchlist rows): exit 0 in 3.5 s; every transaction, history and watchlist row unchanged; instrument ids, symbols, exchanges and provider symbols unchanged; a second run changed nothing. Expected output on Fly:
+
+```
+Running upgrade e4a8c2f6b1d3 -> f5b1d9a3c742, market_categories_crypto_gold
+instruments synced: 401 inserted, 348 updated
+set inactive (left their list, kept and still refreshed): ACLS (sp500), AI (sp500), AKGRT (bist100), ... (111 symbols)
+symbols listed in more than one category (category required): GRAM (crypto/gold_tr)
+```
+
+Stop and report if instead the output shows `instruments with exchange [...] have no category` (the back-fill refuses unknown exchanges; production has only BIST, US and CMDTY from the old seed) or any other traceback: the deploy then aborts and the old version keeps running. The migration runs in one transaction on PostgreSQL, so a failed upgrade leaves the schema unchanged. If the seed failed after the migration committed, the old version still works: it never inserts instruments at runtime.
+
+**History back-fill (once, after the deploy is healthy):**
+
+```sh
+fly ssh console -a wolfee-analytic -C "sh -c 'cd /app/backend && python -m services.history_backfill --dry-run'"   # plan: ~728 need history in 15 chunks
+fly ssh console -a wolfee-analytic -C "sh -c 'cd /app/backend && python -m services.history_backfill'"             # ~728 Yahoo requests, a few minutes
+fly ssh console -a wolfee-analytic -C "sh -c 'cd /app/backend && python -m services.history_backfill --dry-run'"   # done: "0 need history" (or only symbols Yahoo has no data for, e.g. WBD)
+```
+
+It runs inside the app machine (peak ~150 MB measured locally, next to the app in 512 MB). It is resumable: if the SSH session drops, run it again; finished symbols are skipped. The last line of a run is `chunks=… stored_symbols=… bars=… without_bars=… up_to_date=… seconds=… peak_rss_mb=…`.
+
+**First day:** §12.4. Each refresh logs `refresh <market>[groups]: N requested, M stored`; M well below N, or any 429/418, goes to Agent 1.
+
 ---
 
 ## 11. Requests raised by this plan

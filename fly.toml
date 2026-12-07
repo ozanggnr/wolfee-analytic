@@ -1,7 +1,7 @@
 # Fly.io configuration — see docs/agents/DEPLOYMENT.md.
 # Sized for a handful of users: one small machine, always running (refreshes, close-of-day
 # history and gold snapshots run in-process; DEPLOYMENT.md §12.5, user 2026-12-07).
-# Nothing has been created on Fly yet; `app` must be globally unique, adjust before `fly apps create`.
+# The app and its database exist (first deploy 2026-11-24, DEPLOYMENT.md §10); release 2026-12-07: §10.4.
 app = "wolfee-analytic"
 primary_region = "fra"
 
