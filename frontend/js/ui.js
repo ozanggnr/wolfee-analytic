@@ -273,9 +273,10 @@ function opportunityExtraHTML(stock) {
 
 /**
  * Opens the instrument sheet. A market-list item (REQ-47) passes
- * options.market: its key figures are drawn by js/market/asset-sheet.js, the
- * legacy live price is not fetched, the chart loads only for
- * options.chartSymbol, and the legacy AI analysis only when options.analyze.
+ * options.market and options.category: its key figures and live price are
+ * drawn by js/market/asset-sheet.js, the chart and AI analysis requests carry
+ * the category (§8.5), and the analysis panel is offered only where the
+ * category allows it.
  */
 function openModal(stock, options = {}) {
     const market = options.market === true;

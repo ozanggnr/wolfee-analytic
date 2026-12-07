@@ -162,7 +162,11 @@ export function updatedText(asOf) {
 
 // ---------- Asset sheet ----------
 
-/** Categories the watchlist API can hold (API_CONTRACT §2.8: BIST, US, commodities). */
+/**
+ * Categories the watchlist API can hold (API_CONTRACT §2.8: BIST, US,
+ * commodities). REQ-53 / D12: the sheet hides the watchlist button for crypto
+ * and gold until REQ-51; "Add to portfolio" stays for every category.
+ */
 const WATCHLIST_CATEGORIES = new Set(['bist100', 'sp500', 'commodity']);
 
 export function watchlistSupported(category) {
