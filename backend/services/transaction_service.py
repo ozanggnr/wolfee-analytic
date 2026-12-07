@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models import Instrument, Transaction
 from repositories import instrument_repository, transaction_repository
 from schemas.common import Page
-from schemas.transaction import TransactionCreate, TransactionOut
+from schemas.transaction import CRYPTO_CURRENCIES, TransactionCreate, TransactionOut
 from services import ledger_adapter, portfolio_service
 from services.errors import ConflictError, InvalidInputError, NotFoundError, is_unique_violation
 
@@ -30,6 +30,12 @@ INSTRUMENT_CURRENCY_TYPES = frozenset({"BUY", "SELL", "SPLIT"})
 NOT_FOUND = "Transaction not found."
 ALREADY_VOIDED = "This transaction has already been voided."
 REVERSAL_NOT_VOIDABLE = "A reversal cannot be voided. Record the transaction again instead."
+# API_CONTRACT §8.4: quantity rules by quantity_unit on BUY / SELL.
+WHOLE_UNITS = frozenset({"piece"})
+MAX_QUANTITY_PLACES = {"gram": 3}
+NO_INCOME_CATEGORIES = frozenset({"crypto", "gold_tr"})
+CRYPTO_CATEGORY = "crypto"
+WHOLE_PIECES = "Gold coins are recorded in whole pieces."
 LEDGER_FULL = (
     f"This portfolio has reached the limit of {ledger_adapter.MAX_TRANSACTIONS_PER_PORTFOLIO} transactions."
 )
@@ -80,11 +86,17 @@ def _to_schema(row: Transaction, voided_by: Optional[int] = None) -> Transaction
 
 
 async def _resolve_instrument(db: AsyncSession, symbol: str, exchange: Optional[str]) -> Instrument:
-    """Exactly one active instrument, or an error. A symbol is never guessed."""
+    """Exactly one instrument, or an error. A symbol is never guessed.
+
+    Listed instruments first; an unlisted one (outside its category's current list)
+    is still tradable when nothing listed matches (D10).
+    """
     matches = await instrument_repository.find_active(db, symbol, exchange)
     if not matches:
+        matches = await instrument_repository.find_active(db, symbol, exchange, active=False)
+    if not matches:
         where = f" on {exchange}" if exchange else ""
-        raise InvalidInputError(f"Unknown or inactive instrument: {symbol}{where}.")
+        raise InvalidInputError(f"Unknown instrument: {symbol}{where}.")
     if len(matches) > 1:
         exchanges = ", ".join(sorted({match.exchange for match in matches}))
         raise InvalidInputError(f"{symbol} is listed on several exchanges ({exchanges}); specify exchange.")
@@ -101,6 +113,30 @@ def _trade_currency(payload: TransactionCreate, instrument: Optional[Instrument]
             f"{instrument.symbol} trades in {instrument.currency}, not {payload.currency}."
         )
     return payload.currency
+
+
+def _decimal_places(value: Decimal) -> int:
+    exponent = value.normalize().as_tuple().exponent
+    return max(0, -exponent) if isinstance(exponent, int) else 0
+
+
+def _check_asset_rules(payload: TransactionCreate, instrument: Optional[Instrument], currency: str) -> None:
+    """API_CONTRACT §8.4: units, USDT for crypto only, no dividends or splits on crypto and gold."""
+    category = instrument.category if instrument is not None else None
+    if currency in CRYPTO_CURRENCIES and category != CRYPTO_CATEGORY:
+        raise InvalidInputError(f"{currency} is only accepted for crypto.")
+    if instrument is None:
+        return
+    if category in NO_INCOME_CATEGORIES and payload.type in {"DIVIDEND", "SPLIT"}:
+        raise InvalidInputError(f"{payload.type} is not recorded for {instrument.symbol} ({category}).")
+    if payload.type not in {"BUY", "SELL"}:
+        return
+    unit = instrument.quantity_unit
+    if unit in WHOLE_UNITS and (payload.quantity < ONE or _decimal_places(payload.quantity) > 0):
+        raise InvalidInputError(WHOLE_PIECES)
+    places = MAX_QUANTITY_PLACES.get(unit)
+    if places is not None and _decimal_places(payload.quantity) > places:
+        raise InvalidInputError(f"Quantities in {unit}s take at most {places} decimals.")
 
 
 def _fx_rate_to_base(given: Optional[Decimal], currency: str, base_currency: str) -> Optional[Decimal]:
@@ -134,6 +170,7 @@ async def record_transaction(
         await _resolve_instrument(db, payload.symbol, payload.exchange) if payload.symbol else None
     )
     currency = _trade_currency(payload, instrument)
+    _check_asset_rules(payload, instrument, currency)
     row = Transaction(
         portfolio_id=portfolio.id,
         instrument=instrument,

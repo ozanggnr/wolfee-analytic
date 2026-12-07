@@ -1,9 +1,94 @@
 # Agent 2 (Backend) progress
 
-Worktree `Wolfee-backend`, branch `agent/backend`, rebased onto `integration` 59dd246 on 2026-11-16 (fast-forward). Local commits only: no push, no merge.
+Worktree `wolfee/Wolfee-backend`, branch `agent/backend`, merged `integration` fde4f33 on 2026-12-07 (`--no-ff`). Local commits only: no push, no merge.
 Resume protocol: `git status`, read this file, continue from "In progress" / "Next".
+Test scripts (WSL, TESTING §2.1 agent2 names): `scratchpad/v.sh sqlite|pg|mig|migtest|seed|py`.
 
-## Current task (2026-11-16, third): REQ-39, REQ-38
+## Current task (2026-12-07): merge fde4f33, drop xfails, REQ-50
+
+Merged `integration` fde4f33 (Agent 3's 521d69a, D11r) with `--no-ff`; clean.
+
+- [x] 1. `59e6e16` dropped the 5 strict xfails (USDT valuation ×3, gold Turtle wording, commodity lens);
+      all pass. No `quote_currency_mismatch` → `missing_quote` mapping needed: crypto quotes use
+      `price_usdt` only, so a USD fallback row gives no quote and quant reports `missing_quote`.
+- [x] 2. `4f47ba0` REQ-50a: `REFRESH_INTERVAL_MINUTES` no longer read; `start_periodic_refresh()` takes
+      no interval; IMPLEMENTATION_STATUS §4 row removed; test pins it.
+- [x] 3. REQ-50b: user approved the 101-code list as is (2026-12-07). `ca7c5ac` adds `--reviewed-by` /
+      `--note` to `diff --write`; `047f1a6` writes `data/universe/bist100.csv` (101) and MANIFEST.json
+      (source "uzmanpara.milliyet.com.tr BIST 100 list, copied manually", as_of 2026-12-07, count 101,
+      reviewed_by "Ozan", note: official index has 100, one code likely an index change; reconcile at the
+      next quarterly update). Seeds: BIST 101 listed, 50 unlisted (D10). `verify` clean.
+      Budget effect: BIST 16 × 101 + 8 × 50 + close × 151 = 2,167 (was 1,871); weekday total 7,290
+      (was 6,994). For Agent 1: DEPLOYMENT §12.3 figure.
+- Verification (WSL, after 047f1a6): SQLite 969 passed / 7 skipped / 0 xfailed; PG16.16 API 236 passed;
+  migrations up/down/up clean, `alembic check` clean at `f5b1d9a3c742`; migtest 13 passed.
+
+## Earlier task (2026-12-06): REQ-42…REQ-45 (market categories, crypto, gold, lenses)
+
+User's schedule change to D11 (for Agent 1 to record): during each market's hours, held/watched
+symbols every 15 min; full S&P 500 every 60 min; full BIST 100 every 30 min; commodities every
+30 min; unlisted hourly; crypto every 5 min via Binance; one close-of-day refresh per market.
+Target ~7,000 Yahoo requests per weekday.
+
+- [x] 1. REQ-42: migration `f5b1d9a3c742` (§4.5) + model; `services/universe.py` (lists, `diff`/`verify`/`report`
+      CLI, seed); sync with deactivation (never delete); `data/universe/sp500.csv` (503, SPY 2026-12-03) and
+      `crypto.csv` (25). **`bist100.csv` missing**: borsaistanbul.com refuses automated fetches; needs the
+      official constituent file from the user (`python -m services.universe diff --list bist100 --input <file> --write`).
+      Until then BIST keeps today's 119 listed. Unlisted: 61 US (exact list: `python -m services.universe report`).
+      Collision: GRAM (crypto Toncoin / gold gram altın).
+- [x] 2. REQ-43 d–f: `services/refresh_schedule.py` (pure schedule + budget), `services/market_refresh.py`
+      (Yahoo via `yf_batch`, crypto via Binance, gold snapshots + one `bigpara_snapshot` history row per
+      finished Istanbul day at the buy price), `workers.run_tick` every 5 min replaces the 30-min loop
+      (REFRESH_INTERVAL_MINUTES now unused). Close-of-day refresh upserts the last 10 days of bars (no
+      separate history requests). Crypto rows: `stock_data` market_type `CRYPTO`, keyed by pair, exact
+      decimals in `extra_data`; USDT/TRY → `exchange_rates` (source `binance`); yfinance fallback in USD
+      at most every 15 min, never writes USDT/TRY. Unlisted symbols dropped after 30 days without a quote
+      unless held/watched. Legacy card endpoints exclude CRYPTO. Budget per weekday (from the code):
+      US 7 hourly + close × 564 = 4,512; BIST 16 + close × 100 + 8 + close × 19 = 1,871; commodities
+      46 + close × 13 = 611; total 6,994 + held symbols (19 US / 16 BIST / 46 commodity extra ticks each).
+      For Agent 1: Fly `min_machines_running = 0` stops the machine when idle, so no tick runs then.
+- [x] 3. `python -m services.history_backfill [--dry-run] [--category …] [--limit N] [--chunk-size N]`:
+      manual only, Agent 3's `backfill_history` with an upsert store (per symbol, before the next chunk).
+      A symbol whose stored history does not reach back 365 days (less 7) is fetched in full, so the
+      close-of-day rows do not mark it complete. Measured on PG16 (WSL), real Yahoo: one 50-symbol chunk
+      6.0–6.2 s, 12,500 bars, process peak RSS 156 MB (125 MB is the import baseline). Full run: 696
+      symbols = 14 chunks ≈ 14 × 6 s + 13 × 2 s pause ≈ 2 min, 696 Yahoo requests.
+- [x] 4a. `GET /api/v1/market`, `/api/v1/market/categories` (§8.1): `services/market_service.py`,
+      `routers/market.py`. Cache tables only. Category alone lists listed instruments; `q` searches
+      every category incl. unlisted (`listed: false`); exact symbol, prefix, name; listed first; Turkish
+      İ/ı folding. Every invalid parameter is 400 (parameters parsed as text). Freshness: binance realtime,
+      others delayed; > 2 × the market's interval while open = stale; closed market = end_of_day (stale
+      after 4 days). Crypto `price_try` = price_usdt × USDT/TRY, or USD fallback × USD/TRY.
+- [x] 4b. §8.4 in the API: piece = whole ≥ 1 ("Gold coins are recorded in whole pieces."), gram ≤ 3
+      decimals, coin 8; price 12 decimals in, printed with 6 decimals unless it needs more (≤ 12; existing
+      outputs unchanged); USDT only for crypto; DIVIDEND/SPLIT 422 for crypto and gold; unlisted
+      instruments tradable (D10; listed preferred, old "inactive → 422" test changed). Quotes: crypto at
+      `price_usdt` (a USD fallback is never used → `missing_quote`), gold at the latest buying price;
+      holdings gain `quantity_unit` and `price_basis` (buy | last). Gold works end to end.
+      **Crypto trades blocked on Agent 3**: `quant/positions.py` and `quant/valuation.py` accept only
+      3-letter codes, so a USDT BUY fails the ledger replay (409). §8.4 assigns that change to Agent 3;
+      three strict-xfail tests in `test_crypto_gold_portfolio.py` turn red when it lands.
+      Contract notes for Agent 1: TransactionOut.price, QuoteOut.price and average_cost use 6–12 decimals.
+- [x] 5. REQ-45 `GET /api/ai/lens/{symbol}?lens=[&category=]`: `services/lens_service.py`, `routers/lens.py`.
+      Agent 3's `compute_lens` + `lens_response` in `asyncio.to_thread`; 400 (lens, category, symbol),
+      404, 409 `ambiguous_symbol`, 422 `lens_not_applicable`, 429 + Retry-After (10 generations/min per
+      user, per IP signed out; cached answers free). Cache: one `ai_insights` row per (instrument, lens),
+      valid while the latest stored bar is the one it used (= until the next daily close); concurrent first
+      requests generate once; no session open during the model call.
+- Verification (WSL, 2026-12-06): SQLite 931 passed, 7 skipped, 5 xfailed; PG16.16 API 231 passed, 5
+  xfailed; base→head→base→head, `alembic check` clean at `f5b1d9a3c742`; migration tests 13 passed.
+
+Open, for other agents (the 5 strict xfails turn red when fixed):
+- Agent 3: `quant.positions`/`quant.valuation` accept only 3-letter currencies → USDT trades 409 (§8.4).
+- Agent 3: `ai.lenses` symbol regex rejects `=` → every commodity lens (GC=F…) is a logged 500.
+- Agent 3: REQ-48 gold + Turtle wording not implemented (currently "Not enough price history…").
+- Agent 1: `ai_insights.insight_type` is VARCHAR(20); `lens:seykota-systematic-trend` is 29, stored as
+  `lens:seykota` (others as `lens:<lens>`). Record it, or approve widening the column.
+- Agent 1: record the user's D11 schedule change (COORDINATION D11 still says S&P 15 / BIST 10 min);
+  REFRESH_INTERVAL_MINUTES in fly.toml is unused now; Fly `min_machines_running = 0` stops the ticks.
+- User: official BIST 100 constituent file still needed (`bist100.csv`).
+
+## Earlier task (2026-11-16, third): REQ-39, REQ-38
 
 - [x] Rebase onto `integration` 59dd246: fast-forward (cf440a2 was merged).
 - [x] REQ-39 `b4b7116`: `get_client_ip` = `Fly-Client-IP` on Fly (FLY_APP_NAME), validated; missing/invalid → shared key `fly-client-ip-missing`; locally the socket peer. CF-Connecting-IP / X-Forwarded-For never read. Every per-IP limit and security log uses it. `test_client_ip.py` (13; all fail on the old code).

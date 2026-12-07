@@ -10,12 +10,13 @@ from models import Instrument
 
 
 async def find_active(
-    db: AsyncSession, symbol: str, exchange: Optional[str] = None
+    db: AsyncSession, symbol: str, exchange: Optional[str] = None, *, active: bool = True
 ) -> Sequence[Instrument]:
-    """Active instruments whose canonical or provider symbol equals `symbol`."""
+    """Instruments whose canonical or provider symbol equals `symbol`: the active
+    (listed) ones, or with ``active=False`` the unlisted ones (D10)."""
     query = select(Instrument).where(
         or_(Instrument.symbol == symbol, Instrument.provider_symbol == symbol),
-        Instrument.is_active.is_(True),
+        Instrument.is_active.is_(active),
     )
     if exchange is not None:
         query = query.where(Instrument.exchange == exchange)

@@ -20,7 +20,7 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from models import User  # noqa: E402
-from quant.symbols import instrument_seed  # noqa: E402
+from services.universe import universe_seeds  # noqa: E402
 from schemas.portfolio import PortfolioCreate  # noqa: E402
 from schemas.transaction import TransactionCreate  # noqa: E402
 from services import portfolio_service, transaction_service  # noqa: E402
@@ -77,7 +77,7 @@ def test_migrations_create_the_ledger_tables_on_an_empty_database(migrated_datab
 
 def test_sync_command_seeds_every_instrument_once_and_is_idempotent(migrated_database):
     path, url = migrated_database
-    expected = len(instrument_seed())
+    expected = len(universe_seeds())
 
     first = run_backend(["-m", "services.instrument_service"], url)
     second = run_backend(["-m", "services.instrument_service"], url)
@@ -107,12 +107,23 @@ def test_a_buy_of_thyao_is_rejected_before_sync(migrated_database):
 
 def test_migrations_roll_back_to_base_and_forward_again(migrated_database):
     path, url = migrated_database
-    run_backend(["-m", "services.instrument_service"], url)
 
     run_backend(["-m", "alembic", "downgrade", "base"], url)
     assert tables(path) == {"alembic_version"}
 
     run_backend(["-m", "alembic", "upgrade", "head"], url)
+    assert LEDGER_TABLES <= tables(path)
+
+
+def test_after_the_sync_a_downgrade_that_would_lose_gold_or_crypto_rows_is_refused(migrated_database):
+    path, url = migrated_database
+    run_backend(["-m", "services.instrument_service"], url)
+    env = {**os.environ, "DATABASE_URL": url}
+
+    result = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "base"], cwd=BACKEND_DIR, env=env,
+                            capture_output=True, text=True, timeout=120)
+
+    assert result.returncode != 0 and "refusing to downgrade" in result.stderr
     assert LEDGER_TABLES <= tables(path)
 
 
@@ -146,8 +157,8 @@ def test_a_database_built_only_from_migrations_matches_the_models(migrated_datab
 
 def test_two_instruments_cannot_share_a_provider_symbol(migrated_database):
     path, _ = migrated_database
-    row = "insert into instruments (symbol, exchange, provider_symbol, currency, asset_class, is_active) " \
-          "values (?, ?, 'DUP.IS', 'TRY', 'equity', 1)"
+    row = "insert into instruments (symbol, exchange, provider_symbol, currency, asset_class, is_active, " \
+          "category, quantity_unit) values (?, ?, 'DUP.IS', 'TRY', 'equity', 1, 'bist100', 'share')"
 
     with sqlite3.connect(path) as connection:
         connection.execute(row, ("AAA", "BIST"))

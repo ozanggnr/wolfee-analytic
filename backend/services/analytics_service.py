@@ -34,6 +34,7 @@ from services.errors import ConflictError
 
 # Decision D2: weighted average by default, FIFO as a parameter.
 DEFAULT_COST_BASIS_METHOD = CostBasisMethod.WEIGHTED_AVERAGE
+GOLD_CATEGORY = "gold_tr"   # valued at the buying price (API_CONTRACT §8.4)
 
 Clock = Callable[[], datetime]
 
@@ -100,6 +101,8 @@ def _holding_out(valued: ValuedPosition, instrument: Instrument, average_cost: D
         name=instrument.name,
         currency=valued.currency,
         quantity=valued.quantity,
+        quantity_unit=instrument.quantity_unit,
+        price_basis="buy" if instrument.category == GOLD_CATEGORY else "last",
         average_cost=average_cost,
         cost_basis=valued.cost_basis,
         cost_basis_base=valued.cost_basis_base,

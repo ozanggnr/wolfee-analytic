@@ -186,7 +186,6 @@ Status values:
 |----------|---------|---------|
 | `DATABASE_URL` | `database.py` | local SQLite file |
 | `PORT` | `start.sh` | 8000 |
-| `REFRESH_INTERVAL_MINUTES` | `main.py`, `workers.py` | 30 (no longer set in `fly.toml` since 2026-12-07; superseded by the per-market schedule, REQ-50) |
 | `AI_INSIGHT_CACHE_HOURS` | `workers.py` | 4 |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | `ai_service.py` | none, `gemini-3.6-flash` |
 | `RAILWAY_PUBLIC_DOMAIN`, `RAILWAY_ENVIRONMENT` | CORS, cookies, base URL | — |
@@ -196,6 +195,8 @@ Status values:
 | `AUTO_VERIFY_DEV`, `REQUIRE_EMAIL_VERIFICATION` | `auth_routes.py` | false, true (`fly.toml` sets `false` for launch, D2) |
 | `APP_BASE_URL`, `EMAIL_FROM` | `auth_utils.py` | — |
 | `RESEND_API_KEY`, `SENDGRID_API_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | `auth_utils.py` | — |
+
+`REFRESH_INTERVAL_MINUTES` is no longer read (REQ-50a, 2026-12-07): the refresh schedule comes only from `services/refresh_schedule.py` (DEPLOYMENT §12.3).
 
 No secrets were found hard-coded in the tracked files that were read. The Google consent cookie in `turkish_market.py` is a public bypass value, not a credential.
 

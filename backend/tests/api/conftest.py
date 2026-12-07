@@ -112,9 +112,20 @@ def user(make_user) -> ApiUser:
     return make_user()
 
 
-async def _insert_instrument(exchange: str, currency: str, is_active: bool) -> dict:
+# exchange -> (category, asset_class, quantity_unit), DATABASE_CONTRACT §4.5.1
+_CATEGORY_OF_EXCHANGE = {
+    "BIST": ("bist100", "equity", "share"),
+    "US": ("sp500", "equity", "share"),
+    "CMDTY": ("commodity", "commodity", "unit"),
+    "CRYPTO": ("crypto", "crypto", "coin"),
+}
+
+
+async def _insert_instrument(exchange: str, currency: str, is_active: bool, quantity_unit=None,
+                             category=None) -> dict:
     symbol = f"ZZ{secrets.token_hex(4).upper()}"
     provider_symbol = f"{symbol}.IS" if exchange == "BIST" else symbol
+    default_category, asset_class, default_unit = _CATEGORY_OF_EXCHANGE.get(exchange, ("gold_tr", "gold", "piece"))
     async with AsyncSessionLocal() as session:
         instrument = Instrument(
             symbol=symbol,
@@ -122,8 +133,10 @@ async def _insert_instrument(exchange: str, currency: str, is_active: bool) -> d
             provider_symbol=provider_symbol,
             name=f"Test {symbol}",
             currency=currency,
-            asset_class="equity",
+            asset_class=asset_class,
             is_active=is_active,
+            category=category or default_category,
+            quantity_unit=quantity_unit or default_unit,
         )
         session.add(instrument)
         await session.commit()
@@ -132,8 +145,8 @@ async def _insert_instrument(exchange: str, currency: str, is_active: bool) -> d
 
 @pytest.fixture
 def make_instrument():
-    def _make(exchange="BIST", currency="TRY", is_active=True) -> dict:
-        return asyncio.run(_insert_instrument(exchange, currency, is_active))
+    def _make(exchange="BIST", currency="TRY", is_active=True, quantity_unit=None, category=None) -> dict:
+        return asyncio.run(_insert_instrument(exchange, currency, is_active, quantity_unit, category))
 
     return _make
 

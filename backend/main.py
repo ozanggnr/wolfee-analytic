@@ -9,7 +9,7 @@ from typing import List, Optional
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import Response, FileResponse
-from sqlalchemy import select, desc, text
+from sqlalchemy import select, desc, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import init_db, AsyncSessionLocal, engine, get_db
@@ -53,10 +53,9 @@ async def lifespan(app: FastAPI):
     await init_db()
     logger.info("✅ Database initialized")
 
-    # Start background refresh worker (30 min default, configurable via REFRESH_INTERVAL_MINUTES)
-    refresh_interval = int(os.getenv("REFRESH_INTERVAL_MINUTES", "30"))
-    refresh_task = asyncio.create_task(start_periodic_refresh(interval_minutes=refresh_interval))
-    logger.info(f"✅ Background refresh worker started (every {refresh_interval} min, market-aware)")
+    # Background refresh: per-market schedule from services/refresh_schedule.py only (D11r, REQ-50a).
+    refresh_task = asyncio.create_task(start_periodic_refresh())
+    logger.info("✅ Background refresh worker started (per-market schedule)")
 
     yield
 
@@ -139,6 +138,10 @@ from routers import analytics as analytics_router, portfolios as portfolio_route
 app.include_router(portfolio_router.router)
 app.include_router(transaction_router.router)
 app.include_router(analytics_router.router)
+from routers import market as market_router  # API_CONTRACT §8.1
+app.include_router(market_router.router)
+from routers import lens as lens_router  # API_CONTRACT §8.2
+app.include_router(lens_router.router)
 
 
 # ============================================================
@@ -192,7 +195,7 @@ async def get_quick_market_data(background_tasks: BackgroundTasks):
     try:
         async with AsyncSessionLocal() as session:
             result = await session.execute(
-                select(StockData).order_by(StockData.market_type, StockData.symbol)
+                _card_rows().order_by(StockData.market_type, StockData.symbol)
             )
             stocks = result.scalars().all()
 
@@ -220,7 +223,7 @@ async def get_full_market_data():
     try:
         async with AsyncSessionLocal() as session:
             result = await session.execute(
-                select(StockData).order_by(StockData.market_type, StockData.symbol)
+                _card_rows().order_by(StockData.market_type, StockData.symbol)
             )
             stocks = result.scalars().all()
             return {"stocks": _deduplicate_stocks(stocks)}
@@ -437,7 +440,7 @@ async def get_opportunities():
     """Returns buy opportunities from DB."""
     try:
         async with AsyncSessionLocal() as session:
-            result = await session.execute(select(StockData))
+            result = await session.execute(_card_rows())
             stocks = result.scalars().all()
             stock_list = _deduplicate_stocks(stocks)
             opps = get_market_opportunities(cached_data=stock_list)
@@ -483,7 +486,7 @@ async def get_insight():
             if stored is not None:
                 return stored
             async with AsyncSessionLocal() as session:
-                stocks = (await session.execute(select(StockData))).scalars().all()
+                stocks = (await session.execute(_card_rows())).scalars().all()
             counts = insight_readiness.coverage((s.market_type, s.symbol) for s in stocks)
             if not insight_readiness.is_ready(counts):
                 return ai_insight_service.market_placeholder(loading=True)
@@ -827,6 +830,11 @@ if os.path.exists(frontend_path):
 # The card dict lives in services.market_display so the workers' AI insight uses the
 # same rows as the routes.
 _stock_to_dict = stock_card
+
+
+def _card_rows():
+    """The legacy card endpoints' rows: crypto (REQ-43) is served by /api/v1/market only."""
+    return select(StockData).where(or_(StockData.market_type.is_(None), StockData.market_type != "CRYPTO"))
 
 
 def _deduplicate_stocks(stocks: list[StockData]) -> list[dict]:

@@ -12,7 +12,7 @@ from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel
 
-from schemas.common import UtcDateTime, fixed_scale
+from schemas.common import UtcDateTime, fixed_scale, min_scale
 
 CostBasisMethodName = Literal["fifo", "weighted_average"]
 FreshnessName = Literal["realtime", "delayed", "end_of_day", "stale"]
@@ -21,10 +21,11 @@ Quantity = Annotated[Decimal, fixed_scale(8)]
 Money = Annotated[Decimal, fixed_scale(6)]
 Rate = Annotated[Decimal, fixed_scale(8)]
 Ratio = Annotated[Decimal, fixed_scale(10)]
+Price = Annotated[Decimal, min_scale(6, 12)]   # per-unit prices: crypto needs more than 6 decimals
 
 
 class QuoteOut(BaseModel):
-    price: Money
+    price: Price
     currency: str
     as_of: UtcDateTime
     freshness: FreshnessName
@@ -50,7 +51,9 @@ class HoldingOut(BaseModel):
     name: Optional[str] = None
     currency: str
     quantity: Quantity
-    average_cost: Money
+    quantity_unit: str
+    price_basis: Literal["buy", "last"]   # gold is valued at the dealer's buying price (§8.4)
+    average_cost: Price
     cost_basis: Money
     cost_basis_base: Optional[Money] = None
     market_value: Optional[Money] = None

@@ -112,9 +112,9 @@ def factory(monkeypatch):
         async with async_sessionmaker(engine)() as session:
             session.add_all([
                 Instrument(symbol="THYAO", exchange="BIST", provider_symbol="THYAO.IS", currency="TRY",
-                           asset_class="equity", is_active=True),
+                           asset_class="equity", is_active=True, category="bist100", quantity_unit="share"),
                 Instrument(symbol="AAPL", exchange="US", provider_symbol="AAPL", currency="USD",
-                           asset_class="equity", is_active=True),
+                           asset_class="equity", is_active=True, category="sp500", quantity_unit="share"),
             ])
             await session.commit()
 

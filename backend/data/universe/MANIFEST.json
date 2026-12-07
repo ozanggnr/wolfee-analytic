@@ -1,0 +1,24 @@
+{
+  "bist100": {
+    "source": "uzmanpara.milliyet.com.tr BIST 100 list, copied manually",
+    "as_of": "2026-12-07",
+    "count": 101,
+    "sha256": "683e4a329db924192f9951bb469fc1bb86d71218ef71011b58a974777f35047a",
+    "reviewed_by": "Ozan",
+    "note": "The official index has 100 constituents; one code is likely an index change in progress. Reconcile at the next quarterly update."
+  },
+  "crypto": {
+    "source": "CoinGecko /coins/markets by market cap; Binance /api/v3/exchangeInfo USDT pairs",
+    "as_of": "2026-12-06",
+    "count": 25,
+    "sha256": "96c270dc92d59436ab5d0817d3296470a34804df171d4c45529270f82defcf9e",
+    "reviewed_by": "pending review"
+  },
+  "sp500": {
+    "source": "State Street SPDR SPY daily holdings (ssga.com)",
+    "as_of": "2026-12-03",
+    "count": 503,
+    "sha256": "05a113b1d306dae0f5a6631c88221106da40459d46a61576b85049d87aa5fdf3",
+    "reviewed_by": "pending review"
+  }
+}
