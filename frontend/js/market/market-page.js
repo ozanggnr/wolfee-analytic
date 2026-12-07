@@ -10,14 +10,13 @@
 
 import { getCategories, getMarket } from './market-api.js?v=16.6';
 import {
-    CATEGORIES, DEFAULT_CATEGORY, PAGE_SIZE, SIDEBAR_STORAGE_KEY, isCategory, categoryName,
-    countLabel, updatedText, sidebarOpenFromStorage, localTimeText,
+    CATEGORIES, DEFAULT_CATEGORY, PAGE_SIZE, isCategory, categoryName,
+    countLabel, updatedText, localTimeText,
     SORT_OPTIONS, DEFAULT_SORT, isSort, rangeText, QUERY_MAX_LENGTH, usesCards,
 } from '../core/market-format.js?v=16.6';
 import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, marketCard, skeletonCards, el } from './market-render.js?v=16.6';
 import { openAsset } from './asset-sheet.js?v=16.6';
 
-const DRAWER_QUERY = window.matchMedia('(max-width: 1199px)');
 const CATEGORY_STORAGE_KEY = 'wolfee_market_category';
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_LIMIT = 20;
@@ -31,7 +30,6 @@ const state = {
     total: 0,
     viewTimer: null,
     categories: [],
-    desktopOpen: true,
     drawerOpen: false,
     returnFocus: null,
     viewRequest: 0,
@@ -53,33 +51,21 @@ function writeStorage(key, value) {
 
 // ---------- Sidebar and drawer ----------
 
-function isDrawer() {
-    return DRAWER_QUERY.matches;
-}
-
+// The markets panel opens over the page from the top-bar menu button, at every
+// width. It closes on a selection, on a backdrop tap and on Escape.
 function applySidebar() {
-    const layout = $('market-view');
     const sidebar = $('market-sidebar');
     const backdrop = $('sidebar-backdrop');
-    if (!layout || !sidebar || !backdrop) return;
-
-    const drawer = isDrawer();
-    const open = drawer ? state.drawerOpen : state.desktopOpen;
-    layout.classList.toggle('sidebar-collapsed', !drawer && !open);
-    sidebar.classList.toggle('is-open', drawer && open);
+    if (!sidebar || !backdrop) return;
+    const open = state.drawerOpen;
+    sidebar.classList.toggle('is-open', open);
     sidebar.inert = !open;
-    backdrop.hidden = !(drawer && open);
-    document.body.classList.toggle('drawer-open', drawer && open);
-
+    backdrop.hidden = !open;
+    document.body.classList.toggle('drawer-open', open);
     document.querySelectorAll('[data-sidebar-toggle]').forEach((button) => {
         button.setAttribute('aria-expanded', String(open));
-        const label = drawer ? 'Markets' : (open ? 'Hide markets' : 'Show markets');
-        button.setAttribute('aria-label', label);
-        const text = button.querySelector('.toggle-text');
-        if (text) text.textContent = drawer ? 'Markets' : (open ? 'Hide markets' : 'Markets');
+        button.setAttribute('aria-label', open ? 'Close markets' : 'Open markets');
     });
-    const close = $('sidebar-close');
-    if (close) close.setAttribute('aria-label', drawer ? 'Close markets' : 'Hide markets');
 }
 
 function openDrawer() {
@@ -99,14 +85,14 @@ function closeDrawer({ restoreFocus = true } = {}) {
 }
 
 function toggleSidebar() {
-    if (isDrawer()) {
-        if (state.drawerOpen) closeDrawer();
-        else openDrawer();
-        return;
-    }
-    state.desktopOpen = !state.desktopOpen;
-    writeStorage(SIDEBAR_STORAGE_KEY, state.desktopOpen ? '1' : '0');
-    applySidebar();
+    if (state.drawerOpen) closeDrawer();
+    else openDrawer();
+}
+
+/** The category list lives in the market tab: a choice made elsewhere goes there. */
+function showMarketTab() {
+    const view = $('market-view');
+    if (view && view.classList.contains('hidden') && typeof window.switchTab === 'function') window.switchTab('market');
 }
 
 // ---------- Categories ----------
@@ -143,7 +129,8 @@ function selectCategory(category) {
     writeStorage(CATEGORY_STORAGE_KEY, category);
     renderCategories();
     loadView();
-    if (isDrawer()) closeDrawer({ restoreFocus: false });
+    closeDrawer({ restoreFocus: false });
+    showMarketTab();
     const heading = $('category-title');
     if (heading) heading.focus({ preventScroll: false });
 }
@@ -351,7 +338,7 @@ function onSearchInput(event) {
 function openFromButton(button) {
     const item = state.items.get(`${button.dataset.category}:${button.dataset.symbol}`);
     if (!item) return;
-    if (isDrawer()) closeDrawer({ restoreFocus: false });
+    closeDrawer({ restoreFocus: false });
     openAsset(item);
 }
 
@@ -384,15 +371,10 @@ function bind() {
     if (backdrop) backdrop.addEventListener('click', () => closeDrawer());
 
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && isDrawer() && state.drawerOpen) {
+        if (event.key === 'Escape' && state.drawerOpen) {
             event.preventDefault();
             closeDrawer();
         }
-    });
-    DRAWER_QUERY.addEventListener('change', () => {
-        state.drawerOpen = false;
-        document.body.classList.remove('drawer-open');
-        applySidebar();
     });
 
     const pager = $('category-pager');
@@ -434,7 +416,6 @@ function bind() {
 
 function start() {
     if (!$('market-view')) return;
-    state.desktopOpen = sidebarOpenFromStorage(readStorage(SIDEBAR_STORAGE_KEY));
     const saved = readStorage(CATEGORY_STORAGE_KEY);
     if (isCategory(saved)) state.category = saved;
     state.categories = CATEGORIES.map((category) => ({ category, label: categoryName(category), loading: true }));

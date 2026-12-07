@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
     CATEGORIES, categoryName, unlistedText, decimalText, priceText, countText, changeText,
-    freshnessLabel, localTimeText, freshnessLine, marketQuery, sidebarOpenFromStorage,
+    freshnessLabel, localTimeText, freshnessLine, marketQuery,
     countLabel, updatedText, NOT_AVAILABLE,
 } from '../js/core/market-format.js';
 
@@ -77,12 +77,6 @@ test('the market query leaves out a blank q and cuts a long one to 40 characters
     assert.equal(marketQuery({ q: '  gram ', limit: 20 }), 'q=gram&limit=20&offset=0');
     assert.equal(marketQuery({ category: 'bogus', q: 'x'.repeat(60) }), `q=${'x'.repeat(40)}&limit=50&offset=0`);
     assert.equal(marketQuery({ category: 'crypto', offset: -5 }), 'category=crypto&limit=50&offset=0');
-});
-
-test('the sidebar is open unless closed was remembered', () => {
-    assert.equal(sidebarOpenFromStorage(null), true);
-    assert.equal(sidebarOpenFromStorage('1'), true);
-    assert.equal(sidebarOpenFromStorage('0'), false);
 });
 
 test('category counts and update times', () => {

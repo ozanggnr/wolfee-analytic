@@ -141,12 +141,6 @@ export function marketQuery({ category = null, q = '', sort = null, limit = PAGE
 
 // ---------- Sidebar state ----------
 
-export const SIDEBAR_STORAGE_KEY = 'wolfee_sidebar_open';
-
-/** The remembered open/closed state: open unless "0" was stored. */
-export function sidebarOpenFromStorage(stored) {
-    return stored !== '0';
-}
 
 /** "101 instruments"; "1 instrument". */
 export function countLabel(count) {
