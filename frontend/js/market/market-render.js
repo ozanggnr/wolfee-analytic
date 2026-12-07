@@ -5,7 +5,7 @@
 
 import {
     categoryName, countLabel, updatedText, priceText, changeText, freshnessLine, unlistedText,
-    NOT_AVAILABLE,
+    unitPhrase, cryptoBasisText, cryptoQuote, NOT_AVAILABLE,
 } from '../core/market-format.js?v=16.4';
 
 /** An element with a class and, optionally, its text. */
@@ -69,12 +69,9 @@ export function searchResult(item) {
     main.append(where);
     if (item.listed === false) main.append(unlistedBadge(item));
 
-    const quote = el('span', 'result-quote');
-    quote.append(
-        valueEl('span', 'result-price', priceText(item.price, item.currency)),
-        changeBadge(item.change_pct),
-        el('span', 'result-time', freshnessLine(item.as_of, item.freshness)),
-    );
+    const quote = quoteFor(item);
+    quote.classList.add('result-quote');
+    quote.append(el('span', 'result-time', freshnessLine(item.as_of, item.freshness)));
     button.append(main, quote);
     li.append(button);
     return li;
@@ -98,7 +95,51 @@ export function skeletonRows(count) {
     return fragment;
 }
 
-/** A row of a category list: identity, price, change and time. */
+/** Equity and commodity rows: last price and the day's change. */
+function equityQuote(item) {
+    const quote = el('span', 'mr-quote');
+    quote.append(valueEl('span', 'mr-price', priceText(item.price, item.currency)), changeBadge(item.change_pct));
+    return quote;
+}
+
+/** Gold: the dealer's buy and sell prices with the unit they are quoted per. */
+function goldQuote(item) {
+    const gold = item.gold || {};
+    const currency = gold.currency || item.currency;
+    const quote = el('span', 'mr-quote');
+    const buy = el('span', 'mr-pair');
+    buy.append(el('span', 'mr-pair-label', 'Buy'), valueEl('span', 'mr-price', priceText(gold.buy ?? null, currency)));
+    const sell = el('span', 'mr-pair');
+    sell.append(el('span', 'mr-pair-label', 'Sell'), valueEl('span', 'mr-price', priceText(gold.sell ?? item.price, currency)));
+    const unit = unitPhrase(gold.unit || item.quantity_unit);
+    quote.append(buy, sell);
+    if (unit) quote.append(el('span', 'mr-unit', unit));
+    quote.append(changeBadge(gold.change_pct ?? item.change_pct));
+    return quote;
+}
+
+/** Crypto: USDT (or the USD fallback), TRY with its basis, and the rolling 24h change. */
+function cryptoQuoteEl(item) {
+    const crypto = item.crypto || {};
+    const lead = cryptoQuote(item);
+    const quote = el('span', 'mr-quote');
+    quote.append(valueEl('span', 'mr-price', priceText(lead.value, lead.currency)));
+    const tryPrice = el('span', 'mr-pair');
+    tryPrice.append(valueEl('span', 'mr-price mr-secondary', priceText(crypto.price_try ?? null, 'TRY')));
+    quote.append(tryPrice);
+    const basis = cryptoBasisText(crypto.try_basis);
+    if (basis) quote.append(el('span', 'mr-unit', basis));
+    quote.append(changeBadge(item.change_pct, '24h '));
+    return quote;
+}
+
+export function quoteFor(item) {
+    if (item.category === 'gold_tr') return goldQuote(item);
+    if (item.category === 'crypto') return cryptoQuoteEl(item);
+    return equityQuote(item);
+}
+
+/** A row of a category list or search: identity, prices, change and time. */
 export function marketRow(item) {
     const li = el('li', 'market-row');
     const button = el('button', 'market-row-btn');
@@ -110,10 +151,7 @@ export function marketRow(item) {
     id.append(el('span', 'mr-symbol', item.symbol), el('span', 'mr-name', item.name || item.symbol));
     if (item.listed === false) id.append(unlistedBadge(item));
 
-    const quote = el('span', 'mr-quote');
-    quote.append(valueEl('span', 'mr-price', priceText(item.price, item.currency)), changeBadge(item.change_pct));
-
-    button.append(id, quote, el('span', 'mr-time', freshnessLine(item.as_of, item.freshness)));
+    button.append(id, quoteFor(item), el('span', 'mr-time', freshnessLine(item.as_of, item.freshness)));
     li.append(button);
     return li;
 }

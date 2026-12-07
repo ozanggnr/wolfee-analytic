@@ -4,7 +4,11 @@
  * from the MarketItem, as text.
  */
 
-import { chartSymbolFor, watchlistSupported, priceText, freshnessLine } from '../core/market-format.js?v=16.4';
+import {
+    chartSymbolFor, watchlistSupported, priceText, freshnessLine, countText, unitPhrase,
+    cryptoBasisText, cryptoQuote, localTimeText, NOT_AVAILABLE,
+} from '../core/market-format.js?v=16.4';
+import { formatDecimal } from '../core/ledger-format.js?v=16.4';
 import { el, valueEl, changeBadge, unlistedBadge } from './market-render.js?v=16.4';
 
 function figure(label, valueNode) {
@@ -13,12 +17,70 @@ function figure(label, valueNode) {
     return item;
 }
 
-function figuresFor(item) {
+function text(label, value, className = 'ds-val') {
+    return figure(label, valueEl('span', className, value));
+}
+
+function rounded(value, places, suffix = '') {
+    const textValue = formatDecimal(value, places);
+    return textValue === null ? NOT_AVAILABLE : `${textValue}${suffix}`;
+}
+
+function volatilityText(equity) {
+    const parts = [];
+    if (typeof equity.volatility === 'string' && equity.volatility !== '') parts.push(equity.volatility);
+    const pct = formatDecimal(equity.volatility_pct, 1);
+    if (pct !== null) parts.push(`${pct}%`);
+    return parts.length > 0 ? parts.join(' · ') : NOT_AVAILABLE;
+}
+
+function equityFigures(item) {
+    const e = item.equity || {};
+    const c = item.currency;
     return [
-        figure('Price', valueEl('span', 'ds-val', priceText(item.price, item.currency))),
+        text('Price', priceText(item.price, c)),
         figure('Change', changeBadge(item.change_pct)),
-        figure('Price time', el('span', 'ds-val ds-time', freshnessLine(item.as_of, item.freshness))),
+        text('Open', priceText(e.open ?? null, c)),
+        text('Previous close', priceText(e.previous_close ?? null, c)),
+        text('Day low', priceText(e.day_low ?? null, c)),
+        text('Day high', priceText(e.day_high ?? null, c)),
+        text('Volume', countText(e.volume ?? null)),
+        text('RSI (14)', rounded(e.rsi ?? null, 1)),
+        text('MA 20', rounded(e.ma_20 ?? null, 2, c ? ` ${c}` : '')),
+        text('Volatility', volatilityText(e)),
+        text('Indicators as of', localTimeText(e.indicators_as_of ?? null) || NOT_AVAILABLE, 'ds-val ds-time'),
     ];
+}
+
+function goldFigures(item) {
+    const g = item.gold || {};
+    const c = g.currency || item.currency;
+    return [
+        text('Buy price', priceText(g.buy ?? null, c)),
+        text('Sell price', priceText(g.sell ?? item.price, c)),
+        text('Quoted', unitPhrase(g.unit || item.quantity_unit) || NOT_AVAILABLE, 'ds-val ds-time'),
+        figure('Change', changeBadge(g.change_pct ?? item.change_pct)),
+    ];
+}
+
+function cryptoFigures(item) {
+    const k = item.crypto || {};
+    const lead = cryptoQuote(item);
+    return [
+        text(`Price (${lead.currency || 'quote'})`, priceText(lead.value, lead.currency)),
+        text('Price in TRY', priceText(k.price_try ?? null, 'TRY')),
+        text('TRY price basis', cryptoBasisText(k.try_basis) || NOT_AVAILABLE, 'ds-val ds-time'),
+        figure('Change, rolling 24h', changeBadge(item.change_pct)),
+        text('24h low', priceText(k.low_24h ?? null, lead.currency)),
+        text('24h high', priceText(k.high_24h ?? null, lead.currency)),
+        text('24h volume', countText(k.volume_24h ?? null)),
+    ];
+}
+
+function figuresFor(item) {
+    const byCategory = item.category === 'gold_tr' ? goldFigures(item)
+        : item.category === 'crypto' ? cryptoFigures(item) : equityFigures(item);
+    return [...byCategory, text('Price time', freshnessLine(item.as_of, item.freshness), 'ds-val ds-time')];
 }
 
 function figuresContainer() {
@@ -50,10 +112,4 @@ export function openAsset(item) {
 
     const watch = document.getElementById('btn-portfolio-action');
     if (watch) watch.hidden = !watchlistSupported(item.category);
-}
-
-/** A legacy instrument (opportunities, watchlist) uses the old figures. */
-export function hideAssetFigures() {
-    const box = document.getElementById('asset-figures');
-    if (box) box.hidden = true;
 }

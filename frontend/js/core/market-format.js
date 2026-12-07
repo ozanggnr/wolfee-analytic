@@ -180,3 +180,56 @@ export function chartSymbolFor(item) {
     if (item.category === 'commodity' && item.symbol.includes('=')) return item.symbol;
     return null;
 }
+
+// ---------- Category views (REQ-47 part 2) ----------
+
+/** The API's four sort orders (§8.1), with their labels. */
+export const SORT_OPTIONS = Object.freeze([
+    { value: 'symbol', label: 'Symbol, A to Z' },
+    { value: 'name', label: 'Name, A to Z' },
+    { value: 'change_pct_desc', label: 'Change, highest first' },
+    { value: 'change_pct_asc', label: 'Change, lowest first' },
+]);
+export const DEFAULT_SORT = 'symbol';
+
+export function isSort(value) {
+    return SORT_OPTIONS.some((option) => option.value === value);
+}
+
+/** "51 to 100 of 101"; "No results" when the page is empty. */
+export function rangeText(offset, shown, total) {
+    if (!Number.isInteger(total) || total <= 0 || !Number.isInteger(shown) || shown <= 0) return 'No results';
+    const first = offset + 1;
+    const last = Math.min(offset + shown, total);
+    return `${first.toLocaleString('en-US')} to ${last.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`;
+}
+
+const UNIT_PHRASES = Object.freeze({
+    gram: 'per gram', piece: 'per piece', troy_oz: 'per troy ounce',
+    coin: 'per coin', share: 'per share', unit: 'per unit',
+});
+
+export function unitPhrase(unit) {
+    return UNIT_PHRASES[unit] || null;
+}
+
+const CRYPTO_BASIS = Object.freeze({
+    try_pair: 'From the TRY trading pair',
+    usdt_try_rate: 'Converted at the USDT/TRY rate',
+    usd_try_rate: 'Converted at the USD/TRY rate',
+});
+
+/** How a crypto TRY price was obtained; null when there is no TRY price. */
+export function cryptoBasisText(basis) {
+    return CRYPTO_BASIS[basis] || null;
+}
+
+/**
+ * The quote a crypto row leads with: USDT when the exchange sent it; in the
+ * fallback the price is in USD and is labelled USD, never USDT.
+ */
+export function cryptoQuote(item) {
+    const crypto = item && item.crypto;
+    if (crypto && typeof crypto.price_usdt === 'string') return { value: crypto.price_usdt, currency: 'USDT' };
+    return { value: item ? item.price : null, currency: item && item.currency ? item.currency : null };
+}

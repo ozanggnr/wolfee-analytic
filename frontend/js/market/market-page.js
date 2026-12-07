@@ -12,6 +12,7 @@ import { getCategories, getMarket } from './market-api.js?v=16.4';
 import {
     CATEGORIES, DEFAULT_CATEGORY, PAGE_SIZE, SIDEBAR_STORAGE_KEY, isCategory, categoryName,
     countLabel, updatedText, sidebarOpenFromStorage, localTimeText,
+    SORT_OPTIONS, DEFAULT_SORT, isSort, rangeText, QUERY_MAX_LENGTH,
 } from '../core/market-format.js?v=16.4';
 import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, el } from './market-render.js?v=16.4';
 import { openAsset } from './asset-sheet.js?v=16.4';
@@ -24,6 +25,11 @@ const POLL_MS = 60000;
 
 const state = {
     category: DEFAULT_CATEGORY,
+    sort: DEFAULT_SORT,
+    q: '',
+    offset: 0,
+    total: 0,
+    viewTimer: null,
     categories: [],
     desktopOpen: true,
     drawerOpen: false,
@@ -130,6 +136,10 @@ async function loadCategories() {
 function selectCategory(category) {
     if (!isCategory(category)) return;
     state.category = category;
+    state.offset = 0;
+    state.q = '';
+    const filter = $('category-search');
+    if (filter) filter.value = '';
     writeStorage(CATEGORY_STORAGE_KEY, category);
     renderCategories();
     loadView();
@@ -177,24 +187,110 @@ async function loadView({ quiet = false } = {}) {
         status.replaceChildren();
     }
 
-    const result = await getMarket({ category: state.category, limit: PAGE_SIZE, offset: 0 });
+    const result = await getMarket({ category: state.category, q: state.q, sort: state.sort, limit: PAGE_SIZE, offset: state.offset });
     if (request !== state.viewRequest) return;
     rows.removeAttribute('aria-busy');
 
     if (!result.ok) {
-        if (!quiet) rows.replaceChildren();
+        if (!quiet) { rows.replaceChildren(); renderPager(0); }
         status.replaceChildren(listMessage(result.error, { error: true }));
         return;
     }
     const items = Array.isArray(result.data.items) ? result.data.items : [];
+    state.total = Number.isInteger(result.data.total) ? result.data.total : items.length;
+    if (items.length === 0 && state.offset > 0 && state.total > 0) {
+        // The list shrank under the current page: go back to its last page
+        state.offset = Math.max(0, Math.floor((state.total - 1) / PAGE_SIZE) * PAGE_SIZE);
+        loadView({ quiet });
+        return;
+    }
     remember(items);
     status.replaceChildren();
+    renderPager(items.length);
     if (items.length === 0) {
         rows.replaceChildren();
-        status.replaceChildren(listMessage('No prices yet'));
+        status.replaceChildren(listMessage(state.q
+            ? `No instruments in ${categoryName(state.category)} match "${state.q}".`
+            : 'No prices yet'));
         return;
     }
     rows.replaceChildren(...items.map((item) => marketRow(item)));
+}
+
+// ---------- Paging, sorting and search within the category ----------
+
+function renderPager(shown) {
+    const pager = $('category-pager');
+    if (!pager) return;
+    if (shown === 0) { pager.replaceChildren(); return; }
+    const range = el('p', 'pager-range', rangeText(state.offset, shown, state.total));
+    range.setAttribute('aria-live', 'polite');
+    const prev = el('button', 'secondary-btn', 'Previous');
+    prev.type = 'button';
+    prev.dataset.page = 'prev';
+    prev.disabled = state.offset === 0;
+    const next = el('button', 'secondary-btn', 'Next');
+    next.type = 'button';
+    next.dataset.page = 'next';
+    next.disabled = state.offset + shown >= state.total;
+    const buttons = el('div', 'pager-buttons');
+    buttons.append(prev, next);
+    pager.replaceChildren(range, buttons);
+}
+
+function goToPage(direction) {
+    const next = state.offset + (direction === 'next' ? PAGE_SIZE : -PAGE_SIZE);
+    if (next < 0 || next >= state.total) return;
+    state.offset = next;
+    loadView();
+    const heading = $('category-title');
+    if (heading) heading.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+function buildControls() {
+    const controls = $('category-controls');
+    if (!controls) return;
+
+    const searchField = el('div', 'field');
+    const searchLabel = el('label', '', 'Search this category');
+    searchLabel.htmlFor = 'category-search';
+    const search = el('input');
+    search.type = 'search';
+    search.id = 'category-search';
+    search.maxLength = QUERY_MAX_LENGTH;
+    search.autocomplete = 'off';
+    search.spellcheck = false;
+    search.placeholder = 'Symbol or name';
+    search.addEventListener('input', () => {
+        clearTimeout(state.viewTimer);
+        state.viewTimer = setTimeout(() => {
+            state.q = search.value.trim();
+            state.offset = 0;
+            loadView();
+        }, SEARCH_DEBOUNCE_MS);
+    });
+    searchField.append(searchLabel, search);
+
+    const sortField = el('div', 'field');
+    const sortLabel = el('label', '', 'Sort by');
+    sortLabel.htmlFor = 'category-sort';
+    const sort = el('select');
+    sort.id = 'category-sort';
+    SORT_OPTIONS.forEach((option) => {
+        const node = el('option', '', option.label);
+        node.value = option.value;
+        sort.append(node);
+    });
+    sort.value = state.sort;
+    sort.addEventListener('change', () => {
+        if (!isSort(sort.value)) return;
+        state.sort = sort.value;
+        state.offset = 0;
+        loadView();
+    });
+    sortField.append(sortLabel, sort);
+
+    controls.replaceChildren(searchField, sortField);
 }
 
 // ---------- Search across all categories ----------
@@ -295,6 +391,12 @@ function bind() {
         applySidebar();
     });
 
+    const pager = $('category-pager');
+    if (pager) pager.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-page]');
+        if (button && !button.disabled) goToPage(button.dataset.page);
+    });
+
     const list = $('category-list');
     if (list) list.addEventListener('click', (event) => {
         const button = event.target.closest('.category-item');
@@ -333,6 +435,7 @@ function start() {
     if (isCategory(saved)) state.category = saved;
     state.categories = CATEGORIES.map((category) => ({ category, label: categoryName(category), loading: true }));
 
+    buildControls();
     bind();
     applySidebar();
     renderCategories();

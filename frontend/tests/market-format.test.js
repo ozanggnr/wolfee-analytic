@@ -93,3 +93,47 @@ test('category counts and update times', () => {
     assert.equal(updatedText(null), 'No prices yet');
     assert.match(updatedText('2026-12-07T09:54:08Z'), /^Updated \d+ Dec, \d{2}:\d{2}$/);
 });
+
+import {
+    SORT_OPTIONS, isSort, rangeText, unitPhrase, cryptoBasisText, cryptoQuote,
+    chartSymbolFor, watchlistSupported,
+} from '../js/core/market-format.js';
+
+test('the four sort orders of the API', () => {
+    assert.deepEqual(SORT_OPTIONS.map((o) => o.value), ['symbol', 'name', 'change_pct_desc', 'change_pct_asc']);
+    assert.equal(isSort('change_pct_asc'), true);
+    assert.equal(isSort('price'), false);
+});
+
+test('a page range shows the total', () => {
+    assert.equal(rangeText(0, 50, 101), '1 to 50 of 101');
+    assert.equal(rangeText(100, 1, 101), '101 to 101 of 101');
+    assert.equal(rangeText(0, 25, 25), '1 to 25 of 25');
+    assert.equal(rangeText(0, 0, 0), 'No results');
+});
+
+test('gold units and crypto TRY basis read as text', () => {
+    assert.equal(unitPhrase('gram'), 'per gram');
+    assert.equal(unitPhrase('piece'), 'per piece');
+    assert.equal(unitPhrase('nope'), null);
+    assert.equal(cryptoBasisText('try_pair'), 'From the TRY trading pair');
+    assert.equal(cryptoBasisText('usdt_try_rate'), 'Converted at the USDT/TRY rate');
+    assert.equal(cryptoBasisText(null), null);
+});
+
+test('a crypto fallback price stays USD, never relabelled USDT', () => {
+    assert.deepEqual(cryptoQuote({ price: '85.8', currency: 'USDT', crypto: { price_usdt: '85.82' } }), { value: '85.82', currency: 'USDT' });
+    assert.deepEqual(cryptoQuote({ price: '85.8', currency: 'USD', crypto: { price_usdt: null } }), { value: '85.8', currency: 'USD' });
+    assert.deepEqual(cryptoQuote({ price: null, currency: 'USDT', crypto: null }), { value: null, currency: 'USDT' });
+});
+
+test('the legacy chart and watchlist are offered only where they serve the symbol', () => {
+    assert.equal(chartSymbolFor({ symbol: 'THYAO', category: 'bist100' }), 'THYAO');
+    assert.equal(chartSymbolFor({ symbol: 'GC=F', category: 'commodity' }), 'GC=F');
+    assert.equal(chartSymbolFor({ symbol: 'AAPL', category: 'sp500' }), null);
+    assert.equal(chartSymbolFor({ symbol: 'GRAM', category: 'gold_tr' }), null);
+    assert.equal(chartSymbolFor({ symbol: 'BTC', category: 'crypto' }), null);
+    assert.equal(watchlistSupported('sp500'), true);
+    assert.equal(watchlistSupported('crypto'), false);
+    assert.equal(watchlistSupported('gold_tr'), false);
+});
