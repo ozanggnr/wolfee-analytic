@@ -292,11 +292,42 @@ async def get_exchange_rates():
 # STOCK ANALYSIS & HISTORY
 # ============================================================
 
+async def _resolve_instrument(symbol: str, category: Optional[str]):
+    """The instrument behind a legacy route's symbol (services.instrument_lookup), or None
+    when the table has no such symbol and no category was given (legacy behaviour)."""
+    try:
+        async with AsyncSessionLocal() as session:
+            return await instrument_lookup.resolve(session, symbol, category)
+    except instrument_lookup.InvalidCategory as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except instrument_lookup.AmbiguousSymbol as exc:
+        raise HTTPException(status_code=409, detail={"code": "ambiguous_symbol",
+                                                     "categories": exc.categories}) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+ANALYZABLE_CATEGORIES = ("bist100", "sp500", "commodity")
+
+
 @app.get("/api/analyze/{symbol}")
-async def get_stock_analysis_endpoint(symbol: str):
-    """Returns analysis for a specific stock."""
+async def get_stock_analysis_endpoint(symbol: str, category: Optional[str] = None):
+    """Analysis for a stock or commodity. A symbol in the instruments table (optionally
+    narrowed by ``category``) is analysed by its provider symbol; crypto and gold have no
+    analysis here (422). Symbols the table does not know keep the legacy path below."""
     symbol = validate_symbol_input(symbol)
-    # Auto-append .IS if needed
+    instrument = await _resolve_instrument(symbol, category)
+    if instrument is not None:
+        if instrument.category not in ANALYZABLE_CATEGORIES:
+            raise HTTPException(status_code=422, detail={"code": "analysis_not_available",
+                                                         "category": instrument.category})
+        data = await asyncio.to_thread(analyze_stock, instrument.provider_symbol,
+                                       instrument.category == "commodity", True)
+        if not data:
+            raise HTTPException(status_code=404, detail="Stock data not found")
+        return data
+
+    # Legacy: auto-append .IS if needed
     if "=" not in symbol and not symbol.endswith(".IS"):
         # Check if it's a global symbol
         if symbol.upper() not in [s.upper() for s in GLOBAL_SYMBOLS]:
@@ -389,21 +420,6 @@ async def get_stock_history(symbol: str, period: str = "1y"):
     except Exception as e:
         logger.error(f"History error for {symbol}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Historical data temporarily unavailable.")
-
-
-async def _resolve_instrument(symbol: str, category: Optional[str]):
-    """The instrument behind a legacy route's symbol (services.instrument_lookup), or None
-    when the table has no such symbol and no category was given (legacy behaviour)."""
-    try:
-        async with AsyncSessionLocal() as session:
-            return await instrument_lookup.resolve(session, symbol, category)
-    except instrument_lookup.InvalidCategory as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except instrument_lookup.AmbiguousSymbol as exc:
-        raise HTTPException(status_code=409, detail={"code": "ambiguous_symbol",
-                                                     "categories": exc.categories}) from exc
-    except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/api/chart/{symbol}/{period}")
