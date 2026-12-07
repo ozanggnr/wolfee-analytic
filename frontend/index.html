@@ -102,7 +102,7 @@
 
             <!-- AI market insight -->
             <section id="ai-section" class="ai-card hidden" aria-labelledby="ai-title">
-                <div class="ai-header ai-header-toggle" onclick="toggleAICollapse()" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleAICollapse(); }" role="button" tabindex="0" aria-expanded="true" aria-controls="ai-body">
+                <div class="ai-header">
                     <div class="ai-header-left">
                         <div class="ai-title-group">
                             <h2 class="ai-title-text" id="ai-title">Market insight</h2>
@@ -110,10 +110,13 @@
                         </div>
                     </div>
                     <div class="ai-header-right">
-                        <svg class="ai-chevron" id="ai-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                        <button type="button" id="ai-toggle" class="secondary-btn ai-toggle" onclick="toggleAICollapse()" aria-expanded="false" aria-controls="ai-body">
+                            <span id="ai-toggle-text">Show insight</span>
+                            <svg class="ai-chevron rotated" id="ai-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                        </button>
                     </div>
                 </div>
-                <div id="ai-body">
+                <div id="ai-body" class="collapsed">
                     <div class="ai-divider"></div>
                     <div id="ai-text" aria-live="polite">
                         <span class="sr-only">Loading market insight</span>

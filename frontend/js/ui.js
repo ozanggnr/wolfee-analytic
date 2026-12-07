@@ -708,17 +708,37 @@ window.onclick = function(event) {
     });
 };
 
-// AI Protocol Collapse/Expand
+// ---------- Market insight: collapsed by default, the choice remembered ----------
+const AI_OPEN_KEY = 'wolfee_insight_open';   // "1" open; anything else collapsed
+
+function setAIOpen(open) {
+    const body = document.getElementById('ai-body');
+    if (!body) return;
+    body.classList.toggle('collapsed', !open);
+    const chevron = document.getElementById('ai-chevron');
+    if (chevron) chevron.classList.toggle('rotated', !open);
+    const button = document.getElementById('ai-toggle');
+    if (button) button.setAttribute('aria-expanded', String(open));
+    const text = document.getElementById('ai-toggle-text');
+    if (text) text.textContent = open ? 'Hide insight' : 'Show insight';
+    updateAIShowMore();
+}
+
 window.toggleAICollapse = function() {
     const body = document.getElementById('ai-body');
-    const chevron = document.getElementById('ai-chevron');
-    const header = document.querySelector('.ai-header-toggle');
     if (!body) return;
-    const isCollapsed = body.classList.toggle('collapsed');
-    if (chevron) chevron.classList.toggle('rotated', isCollapsed);
-    if (header) header.setAttribute('aria-expanded', String(!isCollapsed));
-    updateAIShowMore();
+    const open = body.classList.contains('collapsed');
+    setAIOpen(open);
+    try { localStorage.setItem(AI_OPEN_KEY, open ? '1' : '0'); } catch (err) { /* private mode: not remembered */ }
 };
+
+function restoreAIOpen() {
+    let stored = null;
+    try { stored = localStorage.getItem(AI_OPEN_KEY); } catch (err) { stored = null; }
+    setAIOpen(stored === '1');
+}
+// After the whole script has run (updateAIShowMore reads MOBILE_QUERY, defined below)
+document.addEventListener('DOMContentLoaded', restoreAIOpen);
 
 // ---------- Market insight on small screens ----------
 // Below 768px the insight text starts clamped to two lines (CSS) with a
