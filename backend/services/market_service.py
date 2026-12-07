@@ -90,6 +90,31 @@ def freshness(category: str, source: str, as_of: Optional[datetime], listed: boo
     return "realtime" if source in REALTIME_SOURCES else "delayed"
 
 
+CATEGORY_OF_MARKET_TYPE = {**{market_type: category for category, market_type in MARKET_TYPES.items()},
+                           "US": "sp500", "BIST100": "bist100"}
+
+
+def quote_freshness(market_type: Optional[str], updated_at: Optional[datetime], now: Optional[datetime] = None,
+                    *, source: Optional[str] = None, listed: bool = True) -> dict:
+    """``as_of`` and ``freshness`` (§8.1 labels) for a ``stock_data`` quote, for routes
+    outside /api/v1/market (watchlist, opportunities). Unknown market types count as US."""
+    now = now or datetime.now(timezone.utc)
+    category = CATEGORY_OF_MARKET_TYPE.get((market_type or "GLOBAL").upper(), "sp500")
+    source = source or ("binance" if category == "crypto" else "yfinance")
+    as_of = _utc(updated_at)
+    return {"as_of": _iso(as_of), "freshness": freshness(category, source, as_of, listed, now)}
+
+
+def rate_freshness(rate: ExchangeRate, now: Optional[datetime] = None) -> dict:
+    """``as_of`` and ``freshness`` for an exchange rate: Binance's USDT/TRY follows the crypto
+    rules (realtime, every 5 min); other rates the gold/FX refresh (30 min, Istanbul hours)."""
+    now = now or datetime.now(timezone.utc)
+    as_of = _utc(rate.updated_at)
+    if rate.source == "binance":
+        return {"as_of": _iso(as_of), "freshness": freshness("crypto", "binance", as_of, True, now)}
+    return {"as_of": _iso(as_of), "freshness": freshness("gold_tr", rate.source or "tcmb", as_of, True, now)}
+
+
 # ------------------------------------------------------------------ loading
 @dataclass
 class Cache:

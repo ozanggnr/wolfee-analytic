@@ -23,7 +23,7 @@ from workers import _DB_WRITE_LOCK, refresh_all_data, start_periodic_refresh
 from security_middleware import SecurityMiddleware, get_optional_user
 import auth_routes
 import watchlist_routes
-from services import chart_service, instrument_lookup
+from services import chart_service, instrument_lookup, market_service
 from services.errors import NotFoundError
 from watchlist_routes import _enrich_watchlist_tickers
 from services import ai_insight_service, insight_readiness
@@ -273,6 +273,7 @@ async def get_exchange_rates():
         async with AsyncSessionLocal() as session:
             result = await session.execute(select(ExchangeRate))
             rates = result.scalars().all()
+            now = datetime.now(timezone.utc)
             return {
                 "rates": [{
                     "pair": r.pair,
@@ -280,7 +281,8 @@ async def get_exchange_rates():
                     "buying": r.buying,
                     "selling": r.selling,
                     "change_pct": r.change_pct,
-                    "updated_at": ai_insight_service.utc(r.updated_at).isoformat() if r.updated_at else None
+                    "updated_at": ai_insight_service.utc(r.updated_at).isoformat() if r.updated_at else None,
+                    **market_service.rate_freshness(r, now),   # as_of, freshness (§8.1 labels)
                 } for r in rates]
             }
     except Exception as e:
@@ -494,6 +496,13 @@ async def get_opportunities():
             stocks = result.scalars().all()
             stock_list = _deduplicate_stocks(stocks)
             opps = get_market_opportunities(cached_data=stock_list)
+            rows_by_symbol = {}
+            for row in stocks:   # the newest stored quote per canonical symbol
+                key = (row.symbol or "").upper().replace(".IS", "").strip()
+                kept = rows_by_symbol.get(key)
+                if kept is None or (row.updated_at and (kept.updated_at is None or row.updated_at > kept.updated_at)):
+                    rows_by_symbol[key] = row
+            now = datetime.now(timezone.utc)
             # Strictly deduplicate opportunities by canonical symbol
             seen_opps = set()
             unique_opps = []
@@ -502,7 +511,10 @@ async def get_opportunities():
                 if not sym or sym in seen_opps:
                     continue
                 seen_opps.add(sym)
-                unique_opps.append(o)
+                row = rows_by_symbol.get(sym)
+                # as_of / freshness of the stored quote; none stored: unknown, so stale.
+                unique_opps.append({**o, **(market_service.quote_freshness(row.market_type, row.updated_at, now)
+                                            if row is not None else {"as_of": None, "freshness": "stale"})})
             return {"opportunities": unique_opps}
     except Exception as e:
         logger.error(f"Opportunities error: {e}")
