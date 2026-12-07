@@ -1,4 +1,12 @@
 {
+  "bist100": {
+    "source": "uzmanpara.milliyet.com.tr BIST 100 list, copied manually",
+    "as_of": "2026-12-07",
+    "count": 101,
+    "sha256": "683e4a329db924192f9951bb469fc1bb86d71218ef71011b58a974777f35047a",
+    "reviewed_by": "Ozan",
+    "note": "The official index has 100 constituents; one code is likely an index change in progress. Reconcile at the next quarterly update."
+  },
   "crypto": {
     "source": "CoinGecko /coins/markets by market cap; Binance /api/v3/exchangeInfo USDT pairs",
     "as_of": "2026-12-06",
