@@ -53,10 +53,9 @@ async def lifespan(app: FastAPI):
     await init_db()
     logger.info("✅ Database initialized")
 
-    # Start background refresh worker (30 min default, configurable via REFRESH_INTERVAL_MINUTES)
-    refresh_interval = int(os.getenv("REFRESH_INTERVAL_MINUTES", "30"))
-    refresh_task = asyncio.create_task(start_periodic_refresh(interval_minutes=refresh_interval))
-    logger.info(f"✅ Background refresh worker started (every {refresh_interval} min, market-aware)")
+    # Background refresh: per-market schedule from services/refresh_schedule.py only (D11r, REQ-50a).
+    refresh_task = asyncio.create_task(start_periodic_refresh())
+    logger.info("✅ Background refresh worker started (per-market schedule)")
 
     yield
 

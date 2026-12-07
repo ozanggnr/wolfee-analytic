@@ -703,12 +703,12 @@ async def run_tick(state, now: Optional[datetime] = None) -> list[str]:
     return ran
 
 
-async def start_periodic_refresh(interval_minutes: int = 30):
+async def start_periodic_refresh():
     """Run the market schedule (services.refresh_schedule) every TICK_MINUTES.
 
-    ``interval_minutes`` and REFRESH_INTERVAL_MINUTES are no longer used: each market has
-    its own cadence (D11 as changed on 2026-12-06). The history back-fill is a manual
-    command (services.history_backfill), never run here.
+    The schedule comes only from services/refresh_schedule.py (D11r, REQ-50a); no
+    environment variable changes it. The history back-fill is a manual command
+    (services.history_backfill), never run here.
     """
     from services import refresh_schedule as schedule
 

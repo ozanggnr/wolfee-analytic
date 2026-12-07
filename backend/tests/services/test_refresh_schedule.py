@@ -115,3 +115,16 @@ def test_gold_and_fx_every_30_minutes_in_istanbul_hours():
     assert schedule.gold_fx_due(morning.replace(minute=30), slot)[0]
     assert not schedule.gold_fx_due(datetime(2026, 12, 9, 19, 30, tzinfo=istanbul), None)[0]
     assert not schedule.gold_fx_due(datetime(2026, 12, 12, 12, 0, tzinfo=istanbul), None)[0]
+
+
+def test_refresh_interval_env_var_is_not_read():
+    """REQ-50a: the schedule comes only from refresh_schedule.py."""
+    import inspect
+    import pathlib
+
+    import workers
+
+    assert list(inspect.signature(workers.start_periodic_refresh).parameters) == []
+    backend = pathlib.Path(BACKEND_DIR)
+    for name in ("main.py", "workers.py", "services/refresh_schedule.py"):
+        assert "REFRESH_INTERVAL_MINUTES" not in (backend / name).read_text(encoding="utf-8")
