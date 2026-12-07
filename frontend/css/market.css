@@ -232,10 +232,30 @@
     background: var(--color-overlay);
     animation: view-in var(--duration-base) var(--ease-standard);
 }
-body.drawer-open { overflow: hidden; }
+html.drawer-open, body.drawer-open { overflow: hidden; overscroll-behavior: none; }
+.sidebar-backdrop { touch-action: none; }
 
-/* Top-bar menu button, left of the logo */
+/* Top-bar menu button, left of the logo: a menu icon, a close icon while the panel is open */
 .nav-menu-btn { flex-shrink: 0; width: var(--touch-target); height: var(--touch-target); margin-right: calc(var(--space-2) - var(--space-6)); }
+.nav-menu-btn .menu-icon-close,
+.nav-menu-btn[aria-expanded="true"] .menu-icon-open { display: none; }
+.nav-menu-btn[aria-expanded="true"] .menu-icon-close { display: block; }
+
+/* Below 1200px the top bar stays visible over the open panel: the panel and its
+   backdrop start under it (--panel-top, measured by market-page.js), and the
+   panel's own close button gives way to the menu button's close icon. */
+@media (max-width: 1199px) {
+    #navbar-wrapper { padding-top: env(safe-area-inset-top); }
+    body.drawer-open #navbar-wrapper { z-index: 86; }
+    .nav-menu-btn { margin-right: calc(var(--space-2) - var(--space-3)); }
+    .market-sidebar {
+        top: var(--panel-top, calc(var(--header-height-mobile) + env(safe-area-inset-top)));
+        padding-top: var(--space-4);
+        border-top: 0; border-radius: 0 0 var(--radius-panel) 0;
+    }
+    .sidebar-backdrop:not([hidden]) { top: var(--panel-top, calc(var(--header-height-mobile) + env(safe-area-inset-top))); }
+    #sidebar-close { display: none; }
+}
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .sidebar-title { font-size: var(--text-md); }
 .sidebar-search .search-field { position: relative; }

@@ -7,7 +7,7 @@
  * where error is { message, fields } from readableApiError. Nothing throws.
  */
 
-import { readableApiError } from '../core/api-errors.js?v=16.6';
+import { readableApiError } from '../core/api-errors.js?v=16.7';
 
 const PAGE_LIMIT = 50;
 const PORTFOLIO_LIMIT = 200;

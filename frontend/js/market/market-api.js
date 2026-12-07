@@ -4,8 +4,8 @@
  * { ok, status, data | null, error: string | null, detail, retryAfter }.
  */
 
-import { marketQuery, instrumentPath } from '../core/market-format.js?v=16.6';
-import { readableApiError } from '../core/api-errors.js?v=16.6';
+import { marketQuery, instrumentPath } from '../core/market-format.js?v=16.7';
+import { readableApiError } from '../core/api-errors.js?v=16.7';
 
 function apiBase() {
     return typeof API_URL !== 'undefined' ? API_URL : '';

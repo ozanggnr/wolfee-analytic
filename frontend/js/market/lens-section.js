@@ -7,11 +7,11 @@
  * text; nothing is parsed as HTML.
  */
 
-import { getLens } from './market-api.js?v=16.6';
+import { getLens } from './market-api.js?v=16.7';
 import {
     lensesFor, stanceClass, lensSourceLabel, factValueText, lensErrorText, localTimeText, asOfText,
-} from '../core/market-format.js?v=16.6';
-import { el, listMessage } from './market-render.js?v=16.6';
+} from '../core/market-format.js?v=16.7';
+import { el, listMessage } from './market-render.js?v=16.7';
 
 const cache = new Map();   // "category:symbol:lens" -> 200 body, for this page view
 let current = null;        // { item, request } of the open sheet

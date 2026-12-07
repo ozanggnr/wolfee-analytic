@@ -8,14 +8,14 @@
  * choice closes it. The bottom tab bar is unchanged.
  */
 
-import { getCategories, getMarket } from './market-api.js?v=16.6';
+import { getCategories, getMarket } from './market-api.js?v=16.7';
 import {
     CATEGORIES, DEFAULT_CATEGORY, PAGE_SIZE, isCategory, categoryName,
     countLabel, updatedText, localTimeText,
     SORT_OPTIONS, DEFAULT_SORT, isSort, rangeText, QUERY_MAX_LENGTH, usesCards,
-} from '../core/market-format.js?v=16.6';
-import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, marketCard, skeletonCards, el } from './market-render.js?v=16.6';
-import { openAsset } from './asset-sheet.js?v=16.6';
+} from '../core/market-format.js?v=16.7';
+import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, marketCard, skeletonCards, el } from './market-render.js?v=16.7';
+import { openAsset } from './asset-sheet.js?v=16.7';
 
 const CATEGORY_STORAGE_KEY = 'wolfee_market_category';
 const SEARCH_DEBOUNCE_MS = 250;
@@ -62,13 +62,25 @@ function applySidebar() {
     sidebar.inert = !open;
     backdrop.hidden = !open;
     document.body.classList.toggle('drawer-open', open);
+    document.documentElement.classList.toggle('drawer-open', open);   // no page scroll behind the panel
     document.querySelectorAll('[data-sidebar-toggle]').forEach((button) => {
         button.setAttribute('aria-expanded', String(open));
         button.setAttribute('aria-label', open ? 'Close markets' : 'Open markets');
     });
 }
 
+/** The panel starts under the top bar, whatever its height (safe area included). */
+function measurePanelTop() {
+    const header = $('navbar-wrapper');
+    if (!header) return;
+    const bottom = Math.max(0, Math.round(header.getBoundingClientRect().bottom));
+    document.documentElement.style.setProperty('--panel-top', `${bottom}px`);
+}
+
+window.addEventListener('resize', () => { if (state.drawerOpen) measurePanelTop(); });
+
 function openDrawer() {
+    measurePanelTop();
     state.returnFocus = document.activeElement;
     state.drawerOpen = true;
     applySidebar();

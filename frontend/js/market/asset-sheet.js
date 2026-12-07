@@ -7,11 +7,11 @@
 import {
     watchlistSupported, priceText, freshnessLine, countText, unitPhrase,
     cryptoBasisText, cryptoQuote, localTimeText, NOT_AVAILABLE,
-} from '../core/market-format.js?v=16.6';
-import { formatDecimal } from '../core/ledger-format.js?v=16.6';
-import { el, valueEl, changeBadge, unlistedBadge } from './market-render.js?v=16.6';
-import { renderLensSection } from './lens-section.js?v=16.6';
-import { getLivePrice } from './market-api.js?v=16.6';
+} from '../core/market-format.js?v=16.7';
+import { formatDecimal } from '../core/ledger-format.js?v=16.7';
+import { el, valueEl, changeBadge, unlistedBadge } from './market-render.js?v=16.7';
+import { renderLensSection } from './lens-section.js?v=16.7';
+import { getLivePrice } from './market-api.js?v=16.7';
 
 let openKey = null;   // "category:symbol" of the item the sheet shows
 

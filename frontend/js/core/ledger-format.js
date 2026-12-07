@@ -7,8 +7,8 @@
  * BigInt and string operations, never with binary floats.
  */
 
-import { NOT_AVAILABLE } from './market-fields.js?v=16.6';
-import { isValidSymbol } from './safe-html.js?v=16.6';
+import { NOT_AVAILABLE } from './market-fields.js?v=16.7';
+import { isValidSymbol } from './safe-html.js?v=16.7';
 
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
 const UNSIGNED_DECIMAL_INPUT = /^\d+(?:\.\d+)?$/;
