@@ -317,9 +317,11 @@ function openModal(stock, options = {}) {
             chartControls.parentNode.insertBefore(aiSection, chartControls);
         }
     }
-    aiSection.hidden = market && options.analyze !== true;
-    aiSection.innerHTML = '<button type="button" class="ai-analyze-btn">Ask Wolfee AI for analysis</button>';
+    // Analysis is for BIST 100, S&P 500 and commodities; not crypto or gold (§8.5)
     const category = market ? options.category : null;
+    const M = window.WolfeeMarketFormat;
+    aiSection.hidden = market && !(M && M.analysisAvailable(category));
+    aiSection.innerHTML = '<button type="button" class="ai-analyze-btn">Ask Wolfee AI for analysis</button>';
     aiSection.querySelector('.ai-analyze-btn').addEventListener('click', () => askWolfeeAI(stock.symbol, category));
 
     updatePortfolioButtonUI(stock.symbol);
@@ -534,7 +536,18 @@ window.askWolfeeAI = async function(symbol, category = null) {
         const M = window.WolfeeMarketFormat;
         const path = M ? M.instrumentPath('/api/ai/analyze', symbol, category) : `/api/ai/analyze/${encodeURIComponent(symbol)}`;
         const res = await fetch(`${API_URL}${path}`);
-        if (!res.ok) throw new Error('Analysis failed');
+        if (!res.ok) {
+            let body = null;
+            try { body = await res.json(); } catch (err) { body = null; }
+            const failure = M ? M.analysisErrorText(res.status, body) : { text: 'Wolfee AI could not answer just now.', hide: false };
+            if (failure.hide) { aiSection.replaceChildren(); aiSection.hidden = true; return; }
+            const error = document.createElement('div');
+            error.className = 'inline-error';
+            error.setAttribute('role', 'alert');
+            error.textContent = failure.text;
+            aiSection.replaceChildren(error);
+            return;
+        }
         const data = await res.json();
         const response = document.createElement('div');
         response.className = 'ai-response';
