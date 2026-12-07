@@ -23,6 +23,8 @@ from workers import _DB_WRITE_LOCK, refresh_all_data, start_periodic_refresh
 from security_middleware import SecurityMiddleware, get_optional_user
 import auth_routes
 import watchlist_routes
+from services import chart_service, instrument_lookup
+from services.errors import NotFoundError
 from watchlist_routes import _enrich_watchlist_tickers
 from services import ai_insight_service, insight_readiness
 from services.market_display import portfolio_export_row, stock_card, unavailable_export_row
@@ -389,12 +391,44 @@ async def get_stock_history(symbol: str, period: str = "1y"):
         raise HTTPException(status_code=500, detail="Historical data temporarily unavailable.")
 
 
+async def _resolve_instrument(symbol: str, category: Optional[str]):
+    """The instrument behind a legacy route's symbol (services.instrument_lookup), or None
+    when the table has no such symbol and no category was given (legacy behaviour)."""
+    try:
+        async with AsyncSessionLocal() as session:
+            return await instrument_lookup.resolve(session, symbol, category)
+    except instrument_lookup.InvalidCategory as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except instrument_lookup.AmbiguousSymbol as exc:
+        raise HTTPException(status_code=409, detail={"code": "ambiguous_symbol",
+                                                     "categories": exc.categories}) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.get("/api/chart/{symbol}/{period}")
-async def get_chart_data(symbol: str, period: str):
-    """Chart data endpoint for frontend."""
+async def get_chart_data(symbol: str, period: str, category: Optional[str] = None):
+    """Chart series. A symbol in the instruments table (optionally narrowed by ``category``,
+    required for a symbol listed in two categories) is served by services.chart_service:
+    daily-or-longer periods from price_history, intraday through a short cache. Symbols the
+    table does not know keep the legacy path below."""
     symbol = validate_symbol_input(symbol)
-    if period not in ["1d", "5d", "1wk", "1mo", "3mo", "6mo", "1y", "5y", "max"]:
+    if period not in chart_service.PERIODS:
         raise HTTPException(status_code=400, detail="Invalid period parameter.")
+
+    instrument = await _resolve_instrument(symbol, category)
+    if instrument is not None:
+        try:
+            async with AsyncSessionLocal() as session:
+                return await chart_service.chart(session, instrument, period)
+        except NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except chart_service.IntradayNotAvailable as exc:
+            raise HTTPException(status_code=422, detail={"code": "intraday_not_available",
+                                                         "category": exc.category}) from exc
+        except Exception as exc:
+            logger.error(f"Chart error for {symbol}: {exc}", exc_info=True)
+            raise HTTPException(status_code=500, detail="Chart data unavailable") from exc
 
     is_global = symbol.upper() in [s.upper() for s in GLOBAL_SYMBOLS]
 
