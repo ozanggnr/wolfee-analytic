@@ -6,7 +6,7 @@
 import {
     categoryName, countLabel, updatedText, priceText, changeText, freshnessLine, unlistedText,
     unitPhrase, cryptoBasisText, cryptoQuote, NOT_AVAILABLE,
-} from '../core/market-format.js?v=16.5';
+} from '../core/market-format.js?v=16.6';
 
 /** An element with a class and, optionally, its text. */
 export function el(tag, className = '', text = null) {

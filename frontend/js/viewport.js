@@ -3,7 +3,7 @@
  * (css/base.css, .keyboard-open): some phones move fixed elements then.
  */
 
-import { isKeyboardOpen } from './core/viewport.js?v=16.5';
+import { isKeyboardOpen } from './core/viewport.js?v=16.6';
 
 const visual = window.visualViewport;
 
