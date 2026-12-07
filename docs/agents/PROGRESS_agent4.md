@@ -51,3 +51,14 @@ Pages 1 to 5 (shell and market, stock modal, Opportunities, Watchlist and export
 - Browser (real backend, agent4-smoke.db, seeded + 3 BIST back-filled): all 5 categories, cross-category search (GRAM in both, unlisted A badge), crypto + gold portfolio buys, lens at 1440 and 390. No horizontal scroll at 390.
 - Review page updated with 12 screenshots: https://claude.ai/artifact/3N9Jgma4opbEetKYmquB3Q
 - Open for Agent 1: /api/exchange-rates, /api/watchlist, /api/opportunities send no freshness (watchlist/opportunities no time): UI shows "Price time not available". Legacy /api/chart and /api/analyze append .IS, so the sheet has no chart for S&P 500, crypto, gold; AI analysis only for BIST 100. Watchlist cannot hold crypto/gold (hidden there).
+
+## REQ-47 amended / §8.5 / REQ-53 (2026-12-07) — on integration 2334601 (merge 286823c)
+- 1 d6ab79b: sheet calls /api/live-price, /api/chart, /api/ai/analyze with ?category= and encoded symbol; live price (§8.1 item) redraws the figures; chartSymbolFor removed. Assets v16.5.
+- 2 9ef7205: crypto/gold daily periods only (1 Day hidden); 404 / 409 / 422 intraday_not_available shown as text; latest request only draws.
+- 3 b68ab44: analysis panel for bist100, sp500, commodity only; 422 analysis_not_available hides it.
+- 4 c878975: REQ-53 watchlist button hidden for crypto and gold (test pinned); Add to portfolio for all.
+- 5 eae6492: freshness on exchange rates, watchlist, opportunities (already read via priceTimeText; test added, browser-verified).
+- 8ddc0ba: lens "Inputs as of" date-only value no longer shows an invented 03:00.
+- Tests: frontend 114 passed; backend 1017 passed, 7 skipped (agent4-frontend-test.db).
+- Browser (agent4-smoke.db, commodities back-filled): AEFES, A, GC=F, GRAM crypto, GRAM gold, BTC at 1440 and 390; request URLs carry category; no console errors, no horizontal scroll. GRAM gold has no stored history (404 empty state). Smoke server stopped.
+- Review page: https://claude.ai/artifact/3N9Jgma4opbEetKYmquB3Q (section "Instrument sheet by category").
