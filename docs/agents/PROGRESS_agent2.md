@@ -15,6 +15,11 @@ Merged `integration` fd588d6 with `--no-ff`; clean.
 - [x] 2. `0e5ad12` /api/analyze by category; crypto/gold 422 `analysis_not_available`.
 - [x] 3. `bfb7ee6` `as_of` + `freshness` on /api/exchange-rates, /api/watchlist, /api/opportunities.
 - [x] `5d6cc2f` API_CONTRACT §8.5 notes for Agent 1 to record.
+- [x] `dfde62c` /api/live-price by category: §8.1 item with as_of/freshness (`services/live_quote_service.py`):
+      stored quote while fresh, else Yahoo via 120 s cache (equities/commodities); crypto/gold stored only.
+      Same resolution for /api/history and /api/ai/analyze (crypto/gold 422). `5a4b1d1` §8.5 notes, incl.
+      remaining watchlist/export gaps (no crypto/gold market value; provider-symbol lookups) listed for Agent 1.
+- Verification (WSL, after the live-price fix): SQLite 1017 passed / 7 skipped; PG16.16 API 284 passed.
 - Verification (WSL): SQLite 1003 passed / 7 skipped; PG16.16 API 270 passed; migrations up/down/up clean,
   `alembic check` clean at `f5b1d9a3c742`; migtest 13 passed.
 

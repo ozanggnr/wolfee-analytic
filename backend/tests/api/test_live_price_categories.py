@@ -101,18 +101,19 @@ def test_a_bist_quote_stored_under_the_provider_symbol_is_found(fetches):
 
 
 def test_a_stale_quote_is_fetched_once_per_cache_window(fetches):
-    symbol, provider, _ = _instrument("sp500", provider="BRK-B")
+    token = secrets.token_hex(3).upper()   # a class-share symbol: BRK.B is fetched as BRK-B
+    symbol, provider, _ = _instrument("sp500", f"K{token}.B", provider=f"K{token}-B")
     _quote("sp500", provider, timedelta(days=10))
 
     first = client.get(f"/api/live-price/{symbol}").json()
     second = client.get(f"/api/live-price/{symbol}").json()
 
-    assert fetches == [("BRK-B", False)] and first == second
+    assert fetches == [(provider, False)] and first == second
     assert (Decimal(first["price"]), first["freshness"], first["source"]) == (Decimal("12.5"), "delayed", "yfinance")
     assert first["as_of"] is not None
     # no single-day estimates as indicators (D4)
     assert (first["equity"]["rsi"], first["equity"]["ma_20"], first["equity"]["prediction"]) == (None, None, None)
-    assert fetches.stored == ["BRK-B", "BRK-B"]
+    assert fetches.stored == [provider, provider]
 
 
 def test_a_commodity_without_a_quote_is_fetched_as_a_commodity(fetches):
