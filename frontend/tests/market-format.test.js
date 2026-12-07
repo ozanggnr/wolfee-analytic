@@ -237,3 +237,10 @@ test('REQ-53: no watchlist for crypto and gold', () => {
     assert.equal(watchlistSupported('gold_tr'), false);
     assert.equal(watchlistSupported('bist100'), true);
 });
+
+test('exchange rates, watchlist and opportunities show the as_of and label the API now sends (§8.5)', () => {
+    const rate = { pair: 'USD/TRY', updated_at: '2026-12-07T10:05:10Z', as_of: '2026-12-07T13:43:52Z', freshness: 'delayed' };
+    assert.match(priceTimeText(rate), /^Delayed · 7 Dec, \d{2}:\d{2}$/);
+    assert.equal(priceTimeText({ ticker: 'THYAO', as_of: null, freshness: 'stale' }), 'Stale');
+    assert.match(priceTimeText({ symbol: 'BTC', as_of: '2026-12-07T13:43:52Z', freshness: 'realtime' }), /^Real-time · /);
+});
