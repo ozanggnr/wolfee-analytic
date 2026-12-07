@@ -1,10 +1,27 @@
 # Agent 2 (Backend) progress
 
-Worktree `wolfee/Wolfee-backend`, branch `agent/backend`, merged `integration` de7c1f5 on 2026-12-06 (fast-forward). Local commits only: no push, no merge.
+Worktree `wolfee/Wolfee-backend`, branch `agent/backend`, merged `integration` fde4f33 on 2026-12-07 (`--no-ff`). Local commits only: no push, no merge.
 Resume protocol: `git status`, read this file, continue from "In progress" / "Next".
 Test scripts (WSL, TESTING §2.1 agent2 names): `scratchpad/v.sh sqlite|pg|mig|migtest|seed|py`.
 
-## Current task (2026-12-06): REQ-42…REQ-45 (market categories, crypto, gold, lenses)
+## Current task (2026-12-07): merge fde4f33, drop xfails, REQ-50
+
+Merged `integration` fde4f33 (Agent 3's 521d69a, D11r) with `--no-ff`; clean.
+
+- [x] 1. `59e6e16` dropped the 5 strict xfails (USDT valuation ×3, gold Turtle wording, commodity lens);
+      all pass. No `quote_currency_mismatch` → `missing_quote` mapping needed: crypto quotes use
+      `price_usdt` only, so a USD fallback row gives no quote and quant reports `missing_quote`.
+- [x] 2. `4f47ba0` REQ-50a: `REFRESH_INTERVAL_MINUTES` no longer read; `start_periodic_refresh()` takes
+      no interval; IMPLEMENTATION_STATUS §4 row removed; test pins it.
+- [ ] 3. REQ-50b: BIST 100 diff shown to the user (`/c/Users/ozang/Downloads/bist100.txt`, 101 codes,
+      public page). Diff only, **nothing written; waiting for the user's approval**. Result: 32 new to
+      Wolfee, 69 already listed, 50 of today's 119 would become unlisted (D10: still tradable, hourly);
+      all 101 quote on Yahoo (`.IS`). After approval: `--write`, then MANIFEST.json source/as_of/count/
+      reviewed_by (DATABASE_CONTRACT §4.6).
+- Verification (WSL): SQLite 969 passed / 7 skipped / 0 xfailed; PG16.16 API 236 passed;
+  migrations up/down/up clean, `alembic check` clean at `f5b1d9a3c742`; migtest 13 passed.
+
+## Earlier task (2026-12-06): REQ-42…REQ-45 (market categories, crypto, gold, lenses)
 
 User's schedule change to D11 (for Agent 1 to record): during each market's hours, held/watched
 symbols every 15 min; full S&P 500 every 60 min; full BIST 100 every 30 min; commodities every
