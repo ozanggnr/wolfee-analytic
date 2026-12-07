@@ -814,7 +814,7 @@ Extends §5.1.1 and §5.2.1; no new endpoints.
 - `quant.valuation` accepts 3- to 5-letter currency codes (`USDT`); everything else stays deterministic Decimal arithmetic.
 - DIVIDEND and SPLIT are rejected for `crypto` and `gold_tr` instruments (`422`).
 
-### 8.5 Legacy routes for every category (REQ-47 gaps) — Agent 2, IMPLEMENTED ON BRANCH `agent/backend` (not merged; for Agent 1 to record)
+### 8.5 Legacy routes for every category (REQ-47 gaps) — Agent 2, APPROVED by the user 2026-12-07 (implemented at `agent/backend` `cf16b2c`, merged into `integration` at `5bbcfff`)
 
 Found by Agent 4's browser test of REQ-47. Additive: existing fields stay; the `?category=` parameter is optional.
 
@@ -857,7 +857,7 @@ Found by Agent 4's browser test of REQ-47. Additive: existing fields stay; the `
 
 **`GET /api/ai/analyze/{symbol}[?category=<c>]`**: for a resolved `bist100`, `sp500` or `commodity` instrument, the input is the stored quote (found under `symbol` or `provider_symbol`). With no stored quote, it uses one live fetch through the same 120-second cache. Crypto and gold_tr: `422 analysis_not_available`. The response shape is unchanged.
 
-**Still guessing or not covering every category** (not changed; for Agent 1):
+**Still guessing or not covering every category** (not changed). **Decision D12 (user, 2026-12-07): deferred to the next release** — watchlist support for crypto and gold is REQ-51, the BRK.B stored-quote lookup is REQ-52 (Agent 2), the UI part is REQ-53 (Agent 4). Until then the UI hides the watchlist button for crypto and gold; "Add to portfolio" works for every category:
 - `/api/watchlist` (GET, POST, DELETE, `/summary`) and `/api/export/portfolio` (which reuses the watchlist enrichment):
   - `watchlist_items.market` allows only `BIST100 | US | GLOBAL | COMMODITY`, so crypto and gold cannot be watched. Adding them needs a contract change.
   - Enrichment looks up `stock_data` by `ticker` (plus `ticker.IS` when the stored market is `BIST100`), so S&P 500 symbols whose provider symbol differs (`BRK.B` → `BRK-B`) miss the cache and fall back to a live fetch under the canonical spelling.
