@@ -78,6 +78,20 @@ STANCE_LABELS: Mapping[str, Mapping[Stance, str]] = MappingProxyType({
     }),
 })
 
+# (lens, category) pairs the method can never cover, whatever history is stored (API_CONTRACT §8.3,
+# D11 (2), REQ-48): Turkish gold has closing prices only, and the Turtle channels need daily highs
+# and lows. They are never built from closes.
+NOT_AVAILABLE: Mapping[tuple[str, str], str] = MappingProxyType({
+    (TURTLE, "gold_tr"): "Not available for this asset: needs daily highs and lows",
+})
+
+
+def stance_label(lens: str, category: str, stance: Stance) -> str:
+    """The fixed label of ``stance``; the not-available sentence for a pair in NOT_AVAILABLE."""
+    if stance is Stance.INSUFFICIENT_DATA and (lens, category) in NOT_AVAILABLE:
+        return NOT_AVAILABLE[(lens, category)]
+    return STANCE_LABELS[lens][stance]
+
 # Fact id -> (label, kind). Thresholds appear in labels so items may state them.
 FACT_SPECS: Mapping[str, tuple[str, str]] = MappingProxyType({
     "sessions_stored": ("Daily sessions stored", COUNT),
@@ -157,6 +171,13 @@ def _insufficient(result: LensResult) -> Items:
                       "method uses.", ("sessions_stored",))
         change = ()
     return (reason,), change, (_PRICE_ONLY,)
+
+
+def not_available_items(result: LensResult) -> Items:
+    """Items for a NOT_AVAILABLE pair: no "once N sessions are stored", since more history never helps."""
+    reason = Item(f"The {result.observations} stored sessions for this asset have closing prices only; "
+                  "this method uses daily highs and lows.", ("sessions_stored",))
+    return (reason,), (), (_PRICE_ONLY,)
 
 
 def _darvas(result: LensResult, v: Values) -> Items:

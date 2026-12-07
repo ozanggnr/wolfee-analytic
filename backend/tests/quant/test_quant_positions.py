@@ -398,3 +398,27 @@ def test_absurdly_large_amounts_are_rejected_with_the_transaction_id(field):
 
     with pytest.raises(LedgerError, match="transaction 1 .*too large"):
         build_positions([tx(1, T.BUY, 2, values["quantity"], values["price"], values["fee"])], FIFO)
+
+
+# USDT trades (API_CONTRACT §8.4): codes are 3 to 5 upper-case letters.
+#   BUY 2.5 at 100 USDT + 1 fee = 251 USDT, at 42 TRY/USDT = 10542 TRY
+#   SELL 1 (FIFO): 1.5 left, cost 251 x 1.5 / 2.5 = 150.6 USDT, 10542 x 0.6 = 6325.2 TRY
+def test_usdt_trades_build_a_position_with_base_cost():
+    ledger = [
+        tx(1, T.BUY, 2, "2.5", "100", fee="1", symbol="BTC", currency="USDT", fx="42"),
+        tx(2, T.SELL, 3, "1", "120", symbol="BTC", currency="USDT", fx="43"),
+    ]
+    (position,) = build_positions(ledger, FIFO)
+
+    assert (position.symbol, position.currency, position.quantity) == ("BTC", "USDT", D("1.5"))
+    assert position.cost_basis == D("150.6")
+    assert position.cost_basis_base == D("6325.2")
+    assert [amount.currency for amount in cash_summary(ledger).balances] == ["USDT"]
+
+
+@pytest.mark.parametrize("code", ["US", "USDTRY", "usdt", "USDT1", "", None])
+def test_currency_codes_outside_three_to_five_letters_are_rejected(code):
+    with pytest.raises(LedgerError, match="3- to 5-letter"):
+        build_positions([tx(1, T.BUY, 2, "1", "10", currency=code)], FIFO)
+    with pytest.raises(ValueError, match="3- to 5-letter"):
+        realized_summary([], FIFO, base_currency=code)
