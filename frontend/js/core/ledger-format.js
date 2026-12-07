@@ -12,7 +12,8 @@ import { isValidSymbol } from './safe-html.js';
 
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
 const UNSIGNED_DECIMAL_INPUT = /^\d+(?:\.\d+)?$/;
-const CURRENCY = /^[A-Za-z]{3}$/;
+const CURRENCY = /^(?:[A-Za-z]{3}|USDT)$/i;
+const PRICE_MAX_PLACES = 12;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NOTE_MAX_LENGTH = 500;
 const CURRENCY_SYMBOLS = { TRY: '₺' };
@@ -130,7 +131,7 @@ export function unavailableReasonText(reason) {
     return UNAVAILABLE_REASONS[reason] || 'Could not be valued';
 }
 
-const FRESHNESS = { realtime: 'Real time', delayed: 'Delayed', end_of_day: 'End of day', stale: 'Stale' };
+const FRESHNESS = { realtime: 'Real-time', delayed: 'Delayed', end_of_day: 'End of day', stale: 'Stale' };
 
 export function freshnessText(freshness) {
     return FRESHNESS[freshness] || null;
@@ -140,16 +141,95 @@ export function freshnessText(freshness) {
 
 export const TRANSACTION_TYPES = ['BUY', 'SELL', 'DIVIDEND', 'SPLIT', 'FEE', 'DEPOSIT', 'WITHDRAWAL'];
 
-const PRICED = { symbol: 'required', quantity: 'required', price: 'required', fee: 'optional', currency: 'hidden', fx_rate_to_base: 'optional' };
+const PRICED = { symbol: 'required', exchange: 'optional', quantity: 'required', price: 'required', fee: 'optional', currency: 'hidden', fx_rate_to_base: 'optional' };
 const FIELD_RULES = {
     BUY: PRICED,
     SELL: PRICED,
     DIVIDEND: PRICED,
-    SPLIT: { symbol: 'required', quantity: 'required', price: 'hidden', fee: 'hidden', currency: 'hidden', fx_rate_to_base: 'hidden' },
-    FEE: { symbol: 'optional', quantity: 'hidden', price: 'hidden', fee: 'required', currency: 'optional', fx_rate_to_base: 'optional' },
-    DEPOSIT: { symbol: 'hidden', quantity: 'required', price: 'hidden', fee: 'hidden', currency: 'required', fx_rate_to_base: 'optional' },
-    WITHDRAWAL: { symbol: 'hidden', quantity: 'required', price: 'hidden', fee: 'hidden', currency: 'required', fx_rate_to_base: 'optional' },
+    SPLIT: { symbol: 'required', exchange: 'optional', quantity: 'required', price: 'hidden', fee: 'hidden', currency: 'hidden', fx_rate_to_base: 'hidden' },
+    FEE: { symbol: 'optional', exchange: 'optional', quantity: 'hidden', price: 'hidden', fee: 'required', currency: 'optional', fx_rate_to_base: 'optional' },
+    DEPOSIT: { symbol: 'hidden', exchange: 'hidden', quantity: 'required', price: 'hidden', fee: 'hidden', currency: 'required', fx_rate_to_base: 'optional' },
+    WITHDRAWAL: { symbol: 'hidden', exchange: 'hidden', quantity: 'required', price: 'hidden', fee: 'hidden', currency: 'required', fx_rate_to_base: 'optional' },
 };
+
+// ---------- Markets and units (REQ-47 part 3, API_CONTRACT §8.4) ----------
+
+/** The market a symbol is on; it settles a symbol listed in two (GRAM: crypto and gold). */
+export const MARKET_EXCHANGES = Object.freeze([
+    { value: '', label: 'Find by symbol' },
+    { value: 'BIST', label: 'BIST' },
+    { value: 'US', label: 'US (S&P 500)' },
+    { value: 'CMDTY', label: 'Commodities' },
+    { value: 'CRYPTO', label: 'Crypto' },
+    { value: 'TR_GOLD', label: 'Turkish gold' },
+]);
+const EXCHANGE_VALUES = new Set(MARKET_EXCHANGES.map((m) => m.value).filter(Boolean));
+const CATEGORY_EXCHANGES = Object.freeze({ bist100: 'BIST', sp500: 'US', commodity: 'CMDTY', crypto: 'CRYPTO', gold_tr: 'TR_GOLD' });
+const NO_INCOME_EXCHANGES = new Set(['CRYPTO', 'TR_GOLD']);
+const INCOME_TYPES = new Set(['DIVIDEND', 'SPLIT']);
+const CRYPTO_ONLY_CURRENCY = 'USDT';
+
+export function exchangeForCategory(category) {
+    return CATEGORY_EXCHANGES[category] || null;
+}
+
+/** Dividends and splits are not recorded for crypto and gold (§8.4). */
+export function incomeAllowed(exchange) {
+    return !NO_INCOME_EXCHANGES.has(exchange);
+}
+
+/** Quantity rules per unit on BUY and SELL; share and unit follow the general rules. */
+const QUANTITY_RULES = Object.freeze({
+    piece: { places: 0, message: 'Gold coins are recorded in whole pieces.' },
+    gram: { places: 3, message: 'Grams take at most 3 decimals.' },
+    troy_oz: { places: 8, message: 'Troy ounces take at most 8 decimals.' },
+    coin: { places: 8, message: 'Coins take at most 8 decimals.' },
+});
+
+function decimalPlaces(text) {
+    const fraction = text.split('.')[1] || '';
+    return fraction.replace(/0+$/, '').length;
+}
+
+const UNIT_WORDS = Object.freeze({
+    gram: ['gram', 'grams'], piece: ['piece', 'pieces'], coin: ['coin', 'coins'],
+    share: ['share', 'shares'], unit: ['unit', 'units'], troy_oz: ['troy oz', 'troy oz'],
+});
+
+/** The unit after a holding's quantity: "grams", "pieces"; null when unknown. */
+export function quantityUnitText(quantity, unit) {
+    const words = UNIT_WORDS[unit];
+    if (!words) return null;
+    const one = typeof quantity === 'string' && /^1(?:\.0*)?$/.test(quantity.trim());
+    return one ? words[0] : words[1];
+}
+
+const PRICE_BASIS = Object.freeze({ buy: 'Dealer buy price', last: 'Last price' });
+
+export function priceBasisText(basis) {
+    return PRICE_BASIS[basis] || null;
+}
+
+/**
+ * The form field a ledger 422 message is about. The ledger sends these rules
+ * as one text detail (services/transaction_service.py), so they are placed by
+ * their wording; a message that names no field stays a form-level alert.
+ */
+const MESSAGE_FIELDS = [
+    [/several exchanges|specify exchange/i, 'exchange'],
+    [/unknown instrument/i, 'symbol'],
+    [/whole pieces|quantities in|quantity/i, 'quantity'],
+    [/is not recorded for/i, 'type'],
+    [/fx_rate_to_base/i, 'fx_rate_to_base'],
+    [/only accepted for crypto|trades in .*, not|currency/i, 'currency'],
+    [/\bprice\b/i, 'price'],
+];
+
+export function ledgerMessageField(message) {
+    if (typeof message !== 'string') return null;
+    const match = MESSAGE_FIELDS.find(([pattern]) => pattern.test(message));
+    return match ? match[1] : null;
+}
 
 /** Field label for `quantity`, which means something different per type. */
 export const QUANTITY_LABELS = {
@@ -212,13 +292,34 @@ export function buildTransactionBody(values) {
         }
     }
 
+    let exchange = '';
+    if (rules.exchange !== 'hidden') {
+        exchange = (values.exchange || '').trim().toUpperCase();
+        if (exchange !== '' && !EXCHANGE_VALUES.has(exchange)) {
+            errors.exchange = 'Choose a market from the list.';
+            exchange = '';
+        } else if (exchange !== '' && body.symbol) {
+            body.exchange = exchange;
+        }
+    }
+    if (INCOME_TYPES.has(type) && !incomeAllowed(exchange)) {
+        errors.type = 'Dividends and splits are not recorded for crypto or gold.';
+    }
+
     const quantity = rules.quantity === 'hidden' ? undefined
         : readDecimal(values.quantity, 'quantity', errors, { required: true, positive: true });
-    if (quantity !== undefined) body.quantity = quantity;
+    if (quantity !== undefined) {
+        const unitRule = (type === 'BUY' || type === 'SELL') ? QUANTITY_RULES[values.quantity_unit] : null;
+        if (unitRule && decimalPlaces(quantity) > unitRule.places) errors.quantity = unitRule.message;
+        else body.quantity = quantity;
+    }
 
     const price = rules.price === 'hidden' ? undefined
         : readDecimal(values.price, 'price', errors, { required: rules.price === 'required', positive: false });
-    if (price !== undefined) body.price = price;
+    if (price !== undefined) {
+        if (decimalPlaces(price) > PRICE_MAX_PLACES) errors.price = `At most ${PRICE_MAX_PLACES} decimals.`;
+        else body.price = price;
+    }
 
     const fee = rules.fee === 'hidden' ? undefined
         : readDecimal(values.fee, 'fee', errors, { required: rules.fee === 'required', positive: rules.fee === 'required' });
@@ -230,7 +331,9 @@ export function buildTransactionBody(values) {
         if (currency === '') {
             if (needed) errors.currency = 'Required without a symbol.';
         } else if (!CURRENCY.test(currency)) {
-            errors.currency = 'Use a three-letter code, for example TRY or USD.';
+            errors.currency = 'Use a three-letter code, for example TRY or USD, or USDT for crypto.';
+        } else if (currency === CRYPTO_ONLY_CURRENCY && exchange !== '' && exchange !== 'CRYPTO') {
+            errors.currency = 'USDT is accepted for crypto only.';
         } else {
             body.currency = currency;
         }

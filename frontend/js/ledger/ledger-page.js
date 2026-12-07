@@ -9,11 +9,22 @@
 
 import * as api from './ledger-api.js';
 import * as render from './ledger-render.js';
-import { buildTransactionBody, transactionFieldsForType, QUANTITY_LABELS } from '../core/ledger-format.js';
+import {
+    buildTransactionBody, transactionFieldsForType, QUANTITY_LABELS, MARKET_EXCHANGES,
+    exchangeForCategory, incomeAllowed, ledgerMessageField,
+} from '../core/ledger-format.js';
 
 const SELECTED_KEY = 'wolfee_ledger_selected';
 const NAME_MAX_LENGTH = 100;
-const TX_FIELDS = ['type', 'symbol', 'quantity', 'price', 'fee', 'currency', 'fx_rate_to_base', 'trade_date', 'note'];
+const TX_FIELDS = ['type', 'symbol', 'exchange', 'quantity_unit', 'quantity', 'price', 'fee', 'currency', 'fx_rate_to_base', 'trade_date', 'note'];
+
+/** Quantity hints for a unit known from the market list (§8.4). */
+const UNIT_HINTS = {
+    piece: 'In whole pieces',
+    gram: 'In grams, up to 3 decimals',
+    coin: 'Up to 8 decimals',
+    troy_oz: 'In troy ounces, up to 8 decimals',
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -304,6 +315,45 @@ function applyTypeRules() {
     }
     $('ledger-tx-quantity-label').firstChild.textContent = `${QUANTITY_LABELS[type] || 'Quantity'} `;
     $('ledger-tx-price-label').firstChild.textContent = type === 'DIVIDEND' ? 'Dividend per share ' : 'Price per unit ';
+    applyMarketRules();
+}
+
+/** Dividends and splits are not offered for crypto and gold; the unit sets the quantity hint. */
+function applyMarketRules() {
+    const exchange = $('ledger-tx-exchange').value;
+    const allowed = incomeAllowed(exchange);
+    $('ledger-tx-type').querySelectorAll('option').forEach((option) => {
+        if (option.value === 'DIVIDEND' || option.value === 'SPLIT') option.disabled = !allowed;
+    });
+    if (!allowed && ['DIVIDEND', 'SPLIT'].includes($('ledger-tx-type').value)) {
+        $('ledger-tx-type').value = 'BUY';
+        applyTypeRules();
+        return;
+    }
+    const hint = UNIT_HINTS[$('ledger-tx-unit').value] || '';
+    const quantityHint = $('ledger-tx-quantity-hint');
+    quantityHint.textContent = hint;
+    quantityHint.hidden = hint === '';
+}
+
+/** "Add to portfolio" on an instrument sheet: a buy of that instrument, ready to complete. */
+function prefillFromMarket(detail) {
+    if (!detail || typeof detail.symbol !== 'string') return;
+    const form = $('ledger-tx-form');
+    clearFormErrors(form);
+    $('ledger-tx-type').value = 'BUY';
+    $('ledger-tx-symbol').value = detail.symbol;
+    $('ledger-tx-exchange').value = exchangeForCategory(detail.category) || '';
+    $('ledger-tx-unit').value = typeof detail.quantity_unit === 'string' ? detail.quantity_unit : '';
+    const priceHint = $('ledger-tx-price-hint');
+    priceHint.textContent = detail.currency
+        ? `In ${detail.currency}${detail.category === 'gold_tr' ? ', the price you paid per unit' : ''}`
+        : "In the instrument's currency";
+    applyTypeRules();
+    if (!form.closest('[hidden]') && $('ledger-tx-quantity').offsetParent !== null) {
+        form.scrollIntoView({ block: 'start' });
+        $('ledger-tx-quantity').focus({ preventScroll: true });
+    }
 }
 
 function readTransactionForm(form) {
@@ -319,6 +369,8 @@ function readTransactionForm(form) {
 function resetTransactionForm(form) {
     const type = $('ledger-tx-type').value;
     form.reset();
+    $('ledger-tx-unit').value = '';
+    $('ledger-tx-price-hint').textContent = "In the instrument's currency";
     $('ledger-tx-type').value = type;
     $('ledger-tx-date').value = todayISO();
     applyTypeRules();
@@ -342,8 +394,12 @@ async function submitTransaction(event) {
     setBusy(button, false);
 
     if (!result.ok) {
-        const unplaced = showFieldErrors(form, result.error.fields);
-        showFormAlert(form, unplaced[0] || result.error.message);
+        // A ledger rule (§8.4) comes as one text detail: place it on the field it names
+        const fields = { ...result.error.fields };
+        const field = Object.keys(fields).length === 0 ? ledgerMessageField(result.error.message) : null;
+        if (field) fields[field] = result.error.message;
+        const unplaced = showFieldErrors(form, fields);
+        showFormAlert(form, field ? 'Check the highlighted fields.' : (unplaced[0] || result.error.message));
         return;
     }
     resetTransactionForm(form);
@@ -395,12 +451,21 @@ function onAuthChanged(event) {
 function init() {
     if (!$('ledger-view')) return;
     $('ledger-tx-type').innerHTML = render.typeOptionsHTML();
+    $('ledger-tx-exchange').replaceChildren(...MARKET_EXCHANGES.map((market) => {
+        const option = document.createElement('option');
+        option.value = market.value;
+        option.textContent = market.label;
+        return option;
+    }));
     $('ledger-tx-date').value = todayISO();
     $('ledger-tx-date').max = todayISO();
     applyTypeRules();
 
     $('ledger-tx-type').addEventListener('change', () => { clearFormErrors($('ledger-tx-form')); applyTypeRules(); });
     $('ledger-tx-form').addEventListener('submit', submitTransaction);
+    $('ledger-tx-exchange').addEventListener('change', () => { $('ledger-tx-unit').value = ''; applyMarketRules(); });
+    $('ledger-tx-symbol').addEventListener('input', () => { $('ledger-tx-unit').value = ''; applyMarketRules(); });
+    document.addEventListener('wolfee_ledger_prefill', (e) => prefillFromMarket(e.detail));
     $('ledger-create-form').addEventListener('submit', submitCreate);
     $('ledger-cancel-create').addEventListener('click', closeCreateForm);
     $('ledger-new-btn').addEventListener('click', openCreateForm);

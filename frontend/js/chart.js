@@ -1,4 +1,6 @@
 let currentChartSymbol = null;
+let currentChartCategory = null;
+let chartRequest = 0;              // only the latest request draws   // market item category, sent on every chart request (§8.5)
 
 /** Writes a loading or empty message into the chart area. */
 function setChartMessage(chartEl, text, isError = false) {
@@ -10,39 +12,61 @@ function setChartMessage(chartEl, text, isError = false) {
     chartEl.appendChild(message);
 }
 
-async function loadChart(symbol, period) {
+function chartPath(symbol, period, category) {
+    const M = window.WolfeeMarketFormat;
+    return M ? M.instrumentPath('/api/chart', symbol, category, period)
+        : `/api/chart/${encodeURIComponent(symbol)}/${encodeURIComponent(period)}`;
+}
+
+async function loadChart(symbol, period, category = currentChartCategory) {
     const chartEl = document.getElementById('stockChart');
     if (window.Plotly) Plotly.purge(chartEl);
     setChartMessage(chartEl, 'Loading chart');
     currentChartSymbol = symbol;
+    currentChartCategory = category || null;
+    const request = ++chartRequest;
 
-    // Update button states
-    document.querySelectorAll('.chart-controls button').forEach(b => {
-        b.classList.remove('active');
-        const text = b.textContent.toLowerCase();
-        if (period === '1d' && text.includes('day')) b.classList.add('active');
-        if (period === '1mo' && text.includes('month')) b.classList.add('active');
-        if (period === '1y' && text.includes('year') && !text.includes('5')) b.classList.add('active');
-        if (period === '5y' && text.includes('5')) b.classList.add('active');
-        b.setAttribute('aria-pressed', String(b.classList.contains('active')));
+    // Only the periods the category stores are offered: crypto and gold have
+    // daily bars only, so 1 Day is hidden for them (§8.5)
+    const M = window.WolfeeMarketFormat;
+    const offered = M ? new Set(M.chartPeriodsFor(currentChartCategory).map(p => p.value)) : null;
+    document.querySelectorAll('.chart-controls button[data-period]').forEach(b => {
+        b.hidden = Boolean(currentChartCategory) && offered !== null && !offered.has(b.dataset.period);
+        b.classList.toggle('active', b.dataset.period === period);
+        b.setAttribute('aria-pressed', String(b.dataset.period === period));
     });
 
     try {
-        const res = await fetch(`${API_URL}/api/chart/${encodeURIComponent(symbol)}/${encodeURIComponent(period)}`);
-        if (!res.ok) throw new Error('Chart data unavailable');
-        const data = await res.json();
-        if (currentChartSymbol !== symbol) return;
+        const res = await fetch(`${API_URL}${chartPath(symbol, period, currentChartCategory)}`);
+        let data = null;
+        try { data = await res.json(); } catch (err) { data = null; }
+        if (!res.ok) {
+            if (request !== chartRequest) return;
+            setChartMessage(chartEl, chartFailureText(res.status, data), true);
+            return;
+        }
+        if (request !== chartRequest) return;
 
-        // A bar without a close is skipped; open, high and low may be null
-        // and are not used by the line.
-        const points = (data.history || []).filter(d => d && d.time && typeof d.close === 'number' && Number.isFinite(d.close));
-        if (points.length === 0) throw new Error('No data points');
+        // Drawn as a line of closes for every category; gold is close-only
+        // (close_only: true, open/high/low null), which the line never needs.
+        // A bar without a close is skipped.
+        const points = ((data && data.history) || []).filter(d => d && d.time && typeof d.close === 'number' && Number.isFinite(d.close));
+        if (points.length === 0) {
+            setChartMessage(chartEl, 'No price history is stored for this period.', true);
+            return;
+        }
 
         renderLineChart(chartEl, points);
     } catch(e) {
-        console.error('Chart error:', e);
+        if (request !== chartRequest) return;
         setChartMessage(chartEl, 'Chart data is not available for this period.', true);
     }
+}
+
+/** Clear text for a failed chart request (404 empty, 409 ambiguous, 422 intraday). */
+function chartFailureText(status, body) {
+    const M = window.WolfeeMarketFormat;
+    return M ? M.chartErrorText(status, body) : 'Chart data is not available for this period.';
 }
 
 /** Reads a design token from tokens.css, so the chart follows the palette. */

@@ -67,6 +67,12 @@ function rsiStatHTML(stock) {
  * Inner markup of a stock card. Shared by the first render and the in-place
  * update after a poll, so both show the same fields the same way.
  */
+/** Time and freshness of a price; older endpoints may send neither (REQ-47 part 5). */
+function priceTime(record) {
+    const M = window.WolfeeMarketFormat;
+    return M ? M.priceTimeText(record) : '';
+}
+
 function stockCardInnerHTML(stock, extraHTML = '') {
     const F = window.WolfeeFields;
     const name = stock.name || '';
@@ -79,6 +85,7 @@ function stockCardInnerHTML(stock, extraHTML = '') {
             <div>
                 <div class="stock-price">${esc(F.formatPrice(stock, 'price', getCurrencySymbol(stock.currency)))}</div>
                 ${changeHTML(stock, 'price-change')}
+                <div class="price-time">${esc(priceTime(stock))}</div>
             </div>
         </div>
         <div class="stats-grid">
@@ -133,44 +140,6 @@ function renderStockCard(stock) {
     grid.appendChild(createStockCardElement(stock, stockCardInnerHTML(stock)));
 }
 
-function renderGoldCards(goldData) {
-    let goldSection = document.getElementById('gold-section');
-    if (!goldSection) {
-        // Create it if it doesn't exist
-        goldSection = document.createElement('div');
-        goldSection.id = 'gold-section';
-        goldSection.className = 'gold-section';
-        
-        const marketView = document.getElementById('market-view');
-        const stockGrid = document.getElementById('stock-grid');
-        if (marketView && stockGrid) {
-            marketView.insertBefore(goldSection, stockGrid);
-        }
-    }
-    
-    if (!goldData || goldData.length === 0) {
-        goldSection.innerHTML = '';
-        return;
-    }
-    
-    const F = window.WolfeeFields;
-    let html = `<h2 class="section-title">Turkish gold (TRY)</h2><div class="gold-grid">`;
-    goldData.forEach(g => {
-        html += `
-            <div class="gold-card">
-                <div class="gold-name">${esc(g.display_name)}</div>
-                <div class="gold-price">${esc(F.formatPrice(g, 'selling_price', '₺'))}</div>
-                <div class="gold-detail">
-                    <span>Buy ${esc(F.formatPrice(g, 'buying_price', '₺'))}</span>
-                    ${changeHTML(g, 'gold-change')}
-                </div>
-            </div>
-        `;
-    });
-    html += `</div>`;
-    goldSection.innerHTML = html;
-}
-
 function renderExchangeRates(rates) {
     let header = document.querySelector('header');
     let wrapper = document.getElementById('exchange-ticker-wrapper');
@@ -209,6 +178,7 @@ function renderExchangeRates(rates) {
             <span class="pair">${esc(r.pair)}</span>
             <span class="rate${rate !== null && rate > 0 ? '' : ' not-available'}">${esc(rate !== null && rate > 0 ? rate.toFixed(4) : F.NOT_AVAILABLE)}</span>
             ${changeHTML(r, 'exchange-change')}
+            <span class="price-time">${esc(priceTime(r))}</span>
         `;
         item.addEventListener('click', () => openExchangeModal(r.pair, rate, F.numberField(r, 'change_pct')));
         ticker.appendChild(item);
@@ -301,7 +271,15 @@ function opportunityExtraHTML(stock) {
         + (showReason ? `<p class="reason-text">${esc(reason)}</p>` : '');
 }
 
-function openModal(stock) {
+/**
+ * Opens the instrument sheet. A market-list item (REQ-47) passes
+ * options.market and options.category: its key figures and live price are
+ * drawn by js/market/asset-sheet.js, the chart and AI analysis requests carry
+ * the category (§8.5), and the analysis panel is offered only where the
+ * category allows it.
+ */
+function openModal(stock, options = {}) {
+    const market = options.market === true;
     currentSymbol = stock.symbol;
     window.currentModalStock = stock;
     const modal = document.getElementById('stock-modal');
@@ -316,7 +294,18 @@ function openModal(stock) {
     const currency = getCurrencySymbol(stock.currency);
     
     // Show cached data immediately for instant modal open
-    _applyStockToModal(stock, currency, false);
+    const legacyStats = document.querySelector('#stock-modal .detailed-stats-grid');
+    if (legacyStats) legacyStats.hidden = market;
+    const assetFigures = document.getElementById('asset-figures');
+    if (assetFigures && !market) assetFigures.hidden = true;
+    const watchButton = document.getElementById('btn-portfolio-action');
+    if (watchButton && !market) watchButton.hidden = false;
+    const ledgerButton = document.getElementById('btn-ledger-add');
+    if (ledgerButton && !market) ledgerButton.hidden = true;
+    const lensSection = document.getElementById('lens-section');
+    if (lensSection && !market) lensSection.hidden = true;
+    if (!market) _applyStockToModal(stock, currency, false);
+    else ['stat-ind-method', 'modal-prediction'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
 
     // AI Analysis Section Injection
     let aiSection = document.getElementById('ai-analysis-section');
@@ -329,8 +318,12 @@ function openModal(stock) {
             chartControls.parentNode.insertBefore(aiSection, chartControls);
         }
     }
+    // Analysis is for BIST 100, S&P 500 and commodities; not crypto or gold (§8.5)
+    const category = market ? options.category : null;
+    const M = window.WolfeeMarketFormat;
+    aiSection.hidden = market && !(M && M.analysisAvailable(category));
     aiSection.innerHTML = '<button type="button" class="ai-analyze-btn">Ask Wolfee AI for analysis</button>';
-    aiSection.querySelector('.ai-analyze-btn').addEventListener('click', () => askWolfeeAI(stock.symbol));
+    aiSection.querySelector('.ai-analyze-btn').addEventListener('click', () => askWolfeeAI(stock.symbol, category));
 
     updatePortfolioButtonUI(stock.symbol);
     modal.classList.remove('hidden');
@@ -339,12 +332,14 @@ function openModal(stock) {
     const closeBtn = modal.querySelector('.close-modal');
     if (closeBtn) closeBtn.focus();
 
-    // Default to 1Y chart
-    if (typeof loadChart === 'function') loadChart(stock.symbol, '1y');
-    else if (typeof updateChart === 'function') updateChart('1y');
+    // Default to 1Y chart. A market item without a chart source shows that it has none.
+    // Market items send their category, so every category has a chart (§8.5)
+    const chartArea = document.querySelector('#stock-modal .chart-controls');
+    if (chartArea) chartArea.hidden = false;
+    if (typeof loadChart === 'function') loadChart(stock.symbol, '1y', category);
 
     // Silently fetch live price and update modal fields once it arrives
-    _fetchLivePriceForModal(stock.symbol);
+    if (!market) _fetchLivePriceForModal(stock.symbol);
 }
 
 let _modalReturnFocus = null;
@@ -532,15 +527,28 @@ function renderAIResponse(container, data, textField, highlightLabels = [], sour
     container.replaceChildren(body, ...(meta.childNodes.length > 0 ? [meta] : []), disclaimer);
 }
 
-window.askWolfeeAI = async function(symbol) {
+window.askWolfeeAI = async function(symbol, category = null) {
     const aiSection = document.getElementById('ai-analysis-section');
     if (!aiSection) return;
     
     aiSection.innerHTML = `<div class="ai-response is-loading" role="status"><span class="spinner" aria-hidden="true"></span><span>Wolfee AI is analysing ${esc(symbol.replace('.IS',''))}</span></div>`;
     
     try {
-        const res = await fetch(`${API_URL}/api/ai/analyze/${encodeURIComponent(symbol)}`);
-        if (!res.ok) throw new Error('Analysis failed');
+        const M = window.WolfeeMarketFormat;
+        const path = M ? M.instrumentPath('/api/ai/analyze', symbol, category) : `/api/ai/analyze/${encodeURIComponent(symbol)}`;
+        const res = await fetch(`${API_URL}${path}`);
+        if (!res.ok) {
+            let body = null;
+            try { body = await res.json(); } catch (err) { body = null; }
+            const failure = M ? M.analysisErrorText(res.status, body) : { text: 'Wolfee AI could not answer just now.', hide: false };
+            if (failure.hide) { aiSection.replaceChildren(); aiSection.hidden = true; return; }
+            const error = document.createElement('div');
+            error.className = 'inline-error';
+            error.setAttribute('role', 'alert');
+            error.textContent = failure.text;
+            aiSection.replaceChildren(error);
+            return;
+        }
         const data = await res.json();
         const response = document.createElement('div');
         response.className = 'ai-response';
@@ -606,30 +614,19 @@ window.switchTab = function(tab) {
     const opportunitiesView = document.getElementById('opportunities-view');
     const ledgerView = document.getElementById('ledger-view');
     const aiSection = document.getElementById('ai-section');
-    const goldSection = document.getElementById('gold-section');
     const sectionHeader = document.querySelector('.section-header');
-    const filterBtn = document.getElementById('filter-toggle-btn');
-    const mobileSearchbar = document.getElementById('mobile-searchbar');
-    const filterPopover = document.getElementById('filter-popover');
 
     hideEl(marketView);
     hideEl(portfolioView);
     hideEl(opportunitiesView);
     hideEl(ledgerView);
     hideEl(aiSection);
-    hideEl(goldSection);
     hideEl(sectionHeader, true);
-    hideEl(mobileSearchbar);
-    if (filterPopover) filterPopover.classList.add('hidden');
-    if (filterBtn) filterBtn.style.display = 'none';
 
     if (tab === 'market') {
-        showWithAnim(mobileSearchbar, null, 0);
         showWithAnim(sectionHeader, '', 0);
         showWithAnim(aiSection, null, 0);
-        showWithAnim(goldSection, null, 0);
         showWithAnim(marketView, null, 0);
-        if (filterBtn) filterBtn.style.display = '';
         updateAIShowMore();
     } else if (tab === 'portfolio') {
         showWithAnim(portfolioView, null, 0);

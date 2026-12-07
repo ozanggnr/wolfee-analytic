@@ -175,3 +175,30 @@
     .chart-controls button { flex: 1; height: var(--touch-target); }
     .chart-container { height: 300px; margin: 0 calc(-1 * var(--gutter-mobile)); border-left: 0; border-right: 0; border-radius: 0; }
 }
+
+/* ---------- Investor lenses on the instrument sheet (REQ-47 part 4) ---------- */
+.lens-section { margin: var(--space-5) 0; padding: var(--space-4); background: var(--color-surface); border: var(--border); border-radius: var(--radius-panel); }
+.lens-title { font-size: var(--text-md); }
+.lens-intro, .lens-hint { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.lens-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.lens-tab[aria-pressed="true"] { background: var(--color-accent); color: var(--color-text-inverse); }
+.lens-output .grid-message { margin: 0; text-align: left; }
+.lens-view { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: var(--border); }
+.lens-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.lens-method { font-size: var(--text-base); }
+.lens-stance { padding: var(--space-2) var(--space-3); border-radius: var(--radius-input); border: var(--border); font-weight: var(--weight-medium); }
+/* Stances are descriptive: no gain/loss colours, which would read as buy or sell */
+.lens-stance.is-aligned { background: var(--color-accent-subtle); color: var(--color-text); border-color: var(--color-accent-border); box-shadow: inset var(--section-bar) 0 0 var(--color-accent); }
+.lens-stance.is-mixed, .lens-stance.is-not-aligned { background: var(--color-surface-sunken); color: var(--color-text); border-color: var(--color-border-strong); }
+.lens-stance.is-insufficient { background: var(--color-surface-sunken); color: var(--color-text-secondary); }
+.lens-summary { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.lens-block-title { margin-bottom: var(--space-1); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.lens-items { margin: 0; padding-left: var(--space-5); font-size: var(--text-sm); }
+.lens-items li + li { margin-top: var(--space-2); }
+.lens-cited { display: block; font-family: var(--font-sans); margin-top: 2px; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.lens-facts { display: grid; gap: var(--space-1); margin: 0; font-size: var(--text-sm); }
+.lens-fact { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); padding: var(--space-1) 0; border-bottom: var(--border); }
+.lens-fact dd { margin: 0; text-align: right; font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
+.lens-meta { font-size: var(--text-xs); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+@media (max-width: 1199px) { .lens-tab { height: var(--touch-target); } }
+@media (max-width: 767px) { .lens-section { padding: var(--space-3); } .lens-tab { flex: 1 1 auto; } }

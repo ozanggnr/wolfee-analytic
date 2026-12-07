@@ -7,6 +7,7 @@
 import { escapeHTML as esc } from '../core/safe-html.js';
 import { NOT_AVAILABLE, formatTimestamp } from '../core/market-fields.js';
 import {
+    quantityUnitText, priceBasisText,
     formatMoney, formatQuantity, formatRatioAsPercent, decimalSign,
     partialTotalText, unavailableReasonText, freshnessText, TRANSACTION_TYPES,
 } from '../core/ledger-format.js';
@@ -142,15 +143,27 @@ function unrealizedBaseHTML(p, base) {
     return notAvailable(reason) + local;
 }
 
+/** The unit of the quantity (grams, pieces, coins); left out when the API sends none. */
+function unitHTML(p) {
+    const unit = quantityUnitText(p.quantity, p.quantity_unit);
+    return unit ? ` <span class="ledger-unit">${esc(unit)}</span>` : '';
+}
+
+/** Which price values the position: gold at the dealer's buy price, others at the last price. */
+function basisHTML(p) {
+    const basis = priceBasisText(p.price_basis);
+    return basis ? `<small class="na-reason">${esc(basis)}</small>` : '';
+}
+
 function holdingRowHTML(p, base) {
     return `<tr>
         <th scope="row" data-label="Instrument">
             <span class="ledger-symbol">${esc(p.symbol)}</span>
             <small class="na-reason">${esc([p.name, `${p.exchange} · ${p.currency}`].filter(Boolean).join(', '))}</small>
         </th>
-        <td data-label="Quantity"><span class="num">${esc(formatQuantity(p.quantity))}</span></td>
+        <td data-label="Quantity"><span class="num">${esc(formatQuantity(p.quantity))}</span>${unitHTML(p)}</td>
         <td data-label="Average cost">${moneyHTML(p.average_cost, p.currency)}</td>
-        <td data-label="Price">${quoteHTML(p)}</td>
+        <td data-label="Price">${quoteHTML(p)}${basisHTML(p)}</td>
         <td data-label="Market value (${esc(base)})">${valueBaseHTML(p, base)}</td>
         <td data-label="Unrealised P/L (${esc(base)})">${unrealizedBaseHTML(p, base)}</td>
         <td data-label="Weight">${p.weight === null || p.weight === undefined ? notAvailable(null) : `<span class="num">${esc(formatRatioAsPercent(p.weight))}</span>`}</td>
