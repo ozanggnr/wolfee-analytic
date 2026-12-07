@@ -131,7 +131,7 @@ There is no price history table on `main`. Charts are fetched from the provider 
 
 `exchange_rates`: `id` PK; `pair` String(10) unique (`USD/TRY`, `EUR/TRY`, `GBP/TRY`); `display_name`; `buying`, `selling`, `change_pct` Float; `updated_at` naive. Buying and selling come from the TCMB daily XML; `change_pct` comes from yfinance, a different source. Latest value only — no dated history.
 
-`ai_insights`: `id` PK; `insight_type` String(20) default `daily`; `symbol` String(20) nullable; `insight_text` Text; `created_at` naive. Only `daily` rows are written; the newest 10 are kept and older ones deleted. No `user_id`, model name or fallback flag (provenance columns approved in §4.4).
+`ai_insights`: `id` PK; `insight_type` String(20) default `daily` (lens rows: `lens:darvas-box`, `lens:turtle-trading`, `lens:seykota` for seykota-systematic-trend, `lens:minervini-vcp`; no column change, user 2026-12-07); `symbol` String(20) nullable; `insight_text` Text; `created_at` naive. Only `daily` rows are written; the newest 10 are kept and older ones deleted. No `user_id`, model name or fallback flag (provenance columns approved in §4.4).
 
 ### 2.8 Observations that affect new work
 
@@ -443,7 +443,7 @@ Reviewed static files in the repository plus a manual update script. Nothing scr
 
 | List | File | Primary source | Cross-check | Expected size | Review cadence |
 |------|------|----------------|-------------|---------------|----------------|
-| BIST 100 | `backend/data/universe/bist100.csv` | Borsa İstanbul's published index constituent file (borsaistanbul.com, index data) | KAP announcements | 100 | after each periodic BIST 100 change (Borsa İstanbul revises the index on a fixed calendar; check every quarter) and on any announced change |
+| BIST 100 | `backend/data/universe/bist100.csv` | **2026-12-07 (user):** a 101-code list the user took from a public web page, because the official Borsa İstanbul constituent download was not available to us. Agent 2 loads it with `python -m services.universe diff`; the user reviews the diff before anything is written; `MANIFEST.json` records the page as `source` and the count as found (101, one more than the index size, to be resolved in that review). Replace with the official file when it becomes available | KAP announcements | 100 | after each periodic BIST 100 change (Borsa İstanbul revises the index on a fixed calendar; check every quarter) and on any announced change |
 | S&P 500 | `backend/data/universe/sp500.csv` | State Street SPDR **SPY** daily holdings file (public) | Wikipedia "List of S&P 500 companies" (502 rows parsed on 2026-12-05) | ~503 (share classes such as `GOOGL`/`GOOG`, `BRK.B` count separately) | monthly, and after an S&P DJI change announcement |
 | Crypto | `backend/data/universe/crypto.csv` | Top by market cap from a public ranking, **only** coins with a Binance `XXXUSDT` spot pair | Binance `/api/v3/exchangeInfo` | 25 | monthly |
 | Commodities, gold | in code (`quant/universe.py`, gold table §4.5.1) | — | — | 13 + 9 | on request |

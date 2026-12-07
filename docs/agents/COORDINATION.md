@@ -128,6 +128,7 @@ Existing response shapes listed in API_CONTRACT §2 are frozen: fields may be ad
 | D5r | ~~AI views on instruments~~ — **DECIDED by the user 2026-12-05 (D5 revised):** the AI may give a view only through four named methods from questflowai/investorskills (MIT): darvas-box, turtle-trading, seykota-systematic-trend, minervini-vcp. Code computes facts and the stance; the model never invents numbers; every reason cites a computed fact; no personal position sizing; no guaranteed-return wording; disclaimer and provenance stay. Value and fundamental lenses stay out until a fundamentals source exists — REQ-44, REQ-46, REQ-47 | API_CONTRACT §8.2–§8.3, backend/ai/skills/PROVENANCE.md |
 | D10 | ~~Symbols outside the new index lists~~ — **DECIDED by the user 2026-12-05:** Agent 1's default with one change. The 61 current US symbols outside the S&P 500 and the ~19 BIST symbols outside the BIST 100 become inactive: hidden from the category lists, still refreshed and valued for watchlists and portfolios, **and findable through market search (`GET /api/v1/market?q=`) across all categories**, so a user can still find and add e.g. ASML or TSM. Results carry `listed: false` — REQ-42, REQ-43, REQ-44, REQ-47 | API_CONTRACT §8.1, DATABASE_CONTRACT §4.6 |
 | D11 | ~~Agent 3's points at `515ba2b`~~ — **DECIDED by the user 2026-12-06:** (1) Yahoo stays one request per symbol; no undocumented Yahoo batch endpoints; load is controlled by refreshing each market only in its trading hours plus one close-of-day refresh: S&P 500 every 15 min, BIST every 10 min, commodities every 15 min, crypto every 5 min via Binance; watch the logs for 429 after deploy. (2) Turtle on gold is permanently not available (closes only); the response says "Not available for this asset: needs daily highs and lows"; channels are never built from closes. (3) `volume_ratio_50` divides by the average of the 50 sessions before the latest day. (4) Agent 3's extra fact ids, units, `pullback_depths_60_N` and the insufficient-data body are contract. (5) No per-price source label in the UI; `source` stays in API responses for debugging; the UI shows freshness and one general line in the footer and account sheet: "Prices come from third-party public sources and may be delayed. Not investment advice." Bigpara/Hürriyet terms are unconfirmed: acceptable for the private app, revisit (licensed gold source or permission) before any public launch. (6) Every agent uses its own test database names | DEPLOYMENT §12.3–12.4, API_CONTRACT §8.1, §8.2.1, §8.3, TESTING §2.1, REQ-43, REQ-46, REQ-47, REQ-48 |
+| D11r | ~~Revisions after Agent 2's and Agent 3's work~~ — **DECIDED by the user 2026-12-07:** (a) refresh schedule replaces D11 (1): during trading hours held/watched symbols every 15 min, full S&P 500 every 60 min, full BIST 100 every 30 min, commodities every 30 min, unlisted symbols hourly, crypto every 5 min via Binance, one close-of-day refresh per market; ≈ 7,000 Yahoo requests per weekday (built by Agent 2). (b) the Fly app machine must not sleep: `min_machines_running = 1`, about $3–4/month extra; `REFRESH_INTERVAL_MINUTES` removed from `fly.toml`. (c) lens cache key `lens:seykota` for seykota-systematic-trend (`insight_type` is String(20)); no column change. (d) `ai/facts.py` accepting only 3-letter currency codes is acceptable for now (crypto is excluded from the market insight); low-priority REQ-49. (e) BIST 100 list: the user's 101-code list from a public page (the official Borsa İstanbul download was not available); Agent 2 loads it with the diff script, the user reviews the diff before anything is written | DEPLOYMENT §9, §12.3, §12.5; `fly.toml`; API_CONTRACT §8.2 rule 7; DATABASE_CONTRACT §2 `ai_insights`, §4.6; REQ-49, REQ-50 |
 
 Decision status after the first branch review (2026-11-11). Every one of D2–D9 is still open:
 
@@ -194,6 +195,7 @@ Merged on 2026-11-16 (user instruction, order quant-ai → backend → frontend)
 - `agent/quant-ai` `f8bef1d` → `6fbb26d` (REQ-35); `agent/backend` `cf440a2` → `7bf4d6b` (REQ-36, REQ-33); `agent/frontend` `ee33aee` → `dd08370` (REQ-32, REQ-34, REQ-37; assets v=16.2). REQ-32 to REQ-37 are DONE.
 - Final verification and the deploy sequence: TESTING.md §5, DEPLOYMENT.md §2.1 and §10. New: REQ-38 (Agent 2, drop the DISCLAIMER import fallback), REQ-39 (Agent 2, client IP from `Fly-Client-IP`, DEPLOYMENT §2.1 D6), REQ-40 (Agent 4, stale CAPTCHA comment).
 - 2026-11-16: deploys move to GitHub Actions on push to `main` (user). Merged `agent/backend` `c238476` → `c9aff26` (REQ-38, REQ-39) and `agent/frontend` `0475bc8` → `3a75e0a` (REQ-40). Dockerfile without `--proxy-headers` / `--forwarded-allow-ips=*` (`037077d`), `.github/workflows/deploy.yml` (`d90f9d9`), `.gitignore` hardened (`2762671`). New REQ-41 (Agent 2, low).
+- 2026-12-07: D11r decided by the user. `agent/quant-ai` `521d69a` (USDT codes in quant, contract symbol format in lens responses, REQ-48) reviewed and merged into `integration` with `--no-ff`. DEPLOYMENT §12.3 rewritten (≈ 7,000 Yahoo requests per weekday), §12.5 and `fly.toml`: machine always on; lens key `lens:seykota` recorded; BIST 100 list source recorded (DATABASE_CONTRACT §4.6). REQ-48 done; REQ-49 (Agent 3) and REQ-50 (Agent 2) opened.
 - 2026-12-06: D11 decided by the user (Agent 3's points at `515ba2b`). `agent/quant-ai` `515ba2b` reviewed and merged into `integration` with `--no-ff` so Agent 2 builds on it. DEPLOYMENT §12.3 rewritten with per-market schedules and real request counts (~25,000 Yahoo requests per weekday); API_CONTRACT §8.1/§8.2.1/§8.3 and TESTING §2.1 updated; REQ-43, REQ-46, REQ-47 amended; REQ-48 opened for Agent 3.
 - 2026-12-05: D10 decided by the user: non-index symbols hidden from category lists, still refreshed and valued, and findable through market search across all categories (`listed: false`). API_CONTRACT §8.1, DATABASE_CONTRACT §4.6, DEPLOYMENT §12, REQ-42/43/44/47 amended.
 - 2026-12-05: market categories (gold_tr, commodity, bist100, sp500, crypto) and investor lenses planned (user). Vendored four investorskills folders at `2844d78` (`9ec3f3c`, review `c64b7e5`); DATABASE_CONTRACT §4.5 migration **approved for Agent 2**, §4.6 universe lists; API_CONTRACT §8; DEPLOYMENT §12 capacity. New REQ-42…REQ-47. Nothing pushed.
@@ -762,6 +764,7 @@ Why:       ~10,000 Yahoo requests per weekday otherwise; crypto and gold data
 Blocking:  yes, for real data in REQ-44, REQ-46 and REQ-47
 Amended:   D10 (2026-12-05): workers refresh active **and** inactive instruments (not only inactive ones in use); stop only for an inactive instrument with no successful quote for 30 days that is on no watchlist and in no ledger (DATABASE_CONTRACT §4.6).
 Amended:   D11 (2026-12-06): (a) is done by Agent 3 (`yf_batch.py`, `515ba2b`), but batching does not reduce Yahoo requests (one per symbol). Agent 2 schedules by market instead, DEPLOYMENT §12.3: S&P 500 every 15 min 09:25–16:30 ET, BIST every 10 min 09:55–18:30 TR, commodities every 15 min while open, each plus one close-of-day refresh; crypto every 5 min all week through Binance; gold and TCMB unchanged. No undocumented Yahoo endpoints. Log the request count per refresh and any 429 (DEPLOYMENT §12.4).
+Amended:   D11r (2026-12-07): the schedule is now: held/watched every 15 min, full S&P 500 every 60 min, full BIST 100 every 30 min, commodities every 30 min, unlisted hourly, crypto every 5 min, one close-of-day refresh per market (DEPLOYMENT §12.3). Built by Agent 2 in `services/refresh_schedule.py` on `agent/backend`.
 Status:    open (after REQ-42; Agent 3 parts (a)–(c) delivered at `515ba2b`, merged)
 
 ID:        REQ-44
@@ -841,5 +844,28 @@ Needs:     Turtle on gold_tr (API_CONTRACT §8.3): history without highs and low
            unchanged.
 Why:       The user's decision D11 (2)
 Blocking:  no (the lens route can ship; gold + Turtle is already insufficient_data)
+Status:    done — `8b406b9`, merged into `integration` with `521d69a` (2026-12-07)
+
+ID:        REQ-49
+From:      Agent 1 (D11r (d), 2026-12-07)
+To:        Agent 3
+Needs:     ai/facts.py accepts only 3-letter currency codes. Widen it to 3–5 letters (USDT) like
+           quant.positions and quant.valuation (5dbc289), with a test, when crypto rows are added
+           to the market insight.
+Why:       Consistency with API_CONTRACT §8.4; today crypto rows are excluded from the market insight
+Blocking:  no — low priority
+Status:    open
+
+ID:        REQ-50
+From:      Agent 1 (D11r (b), (e), 2026-12-07)
+To:        Agent 2
+Needs:     (a) Stop reading REFRESH_INTERVAL_MINUTES in main.py and workers.py (it is no longer set in
+           fly.toml; the scheduler's intervals are fixed, DEPLOYMENT §12.3); update
+           IMPLEMENTATION_STATUS §4. (b) Load the user's 101-code BIST 100 list with
+           `python -m services.universe diff`; show the user the diff (added, removed, the 101st code)
+           and write nothing until the user approves it; then record source, as_of, count and
+           reviewed_by in MANIFEST.json (DATABASE_CONTRACT §4.6).
+Why:       The user's decision D11r
+Blocking:  no
 Status:    open
 ```

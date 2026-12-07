@@ -1,5 +1,6 @@
 # Fly.io configuration — see docs/agents/DEPLOYMENT.md.
-# Sized for a handful of users: one small machine that stops when idle.
+# Sized for a handful of users: one small machine, always running (refreshes, close-of-day
+# history and gold snapshots run in-process; DEPLOYMENT.md §12.5, user 2026-12-07).
 # Nothing has been created on Fly yet; `app` must be globally unique, adjust before `fly apps create`.
 app = "wolfee-analytic"
 primary_region = "fra"
@@ -22,7 +23,6 @@ primary_region = "fra"
   # No e-mail provider at launch (user, 2026-11-16): accounts are verified on registration;
   # password reset and resend-verification are unavailable until a provider is added.
   REQUIRE_EMAIL_VERIFICATION = "false"
-  REFRESH_INTERVAL_MINUTES = "30"
   # Database: a separate Fly Postgres app, pinned to major version 16 when it is created
   # (`fly postgres create ... --image-ref flyio/postgres-flex:16`, DEPLOYMENT.md §5).
   # Tests run on PostgreSQL 16 as well (TESTING.md §3). This file cannot set the version.
@@ -36,7 +36,7 @@ primary_region = "fra"
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1   # never stop the only machine; auto_stop applies only above this
 
   [http_service.concurrency]
     type = "requests"

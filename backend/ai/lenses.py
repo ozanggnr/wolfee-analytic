@@ -16,20 +16,23 @@ import json
 import logging
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timezone
 from decimal import ROUND_HALF_EVEN, Decimal
+from types import MappingProxyType
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from ai.guardrails import (
     MARKET_DISCLAIMER, NO_OUTPUT, PROVIDER_ERROR, TEMPLATE_GENERATOR, Fact, Generation, find_violations, one_line,
 )
 from ai.lens_text import (
-    ALWAYS_MISSING, COUNT, FACT_SPECS, METHOD_SOURCE, METHODS, PERCENT, PRICE, STANCE_LABELS, Item, fact_label,
-    pullback_spec, template_items,
+    ALWAYS_MISSING, COUNT, FACT_SPECS, METHOD_SOURCE, METHODS, NOT_AVAILABLE, PERCENT, PRICE, STANCE_LABELS, Item,
+    fact_label,
+    not_available_items, pullback_spec, stance_label, template_items,
 )
 from quant.lenses import HISTORY, LENSES, MINERVINI, LensResult, Stance, applies_to
 from quant.lenses.minervini import TREND_TEMPLATE
+from quant.symbols import MAX_SYMBOL_LENGTH
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +53,8 @@ GUARANTEE = "guarantee"
 PAST_TRADE_STORY = "past_trade_story"
 MALFORMED_OUTPUT = "malformed_output"
 
-_SYMBOL = re.compile(r"[A-Z0-9][A-Z0-9.\-]{0,19}")
+# Canonical symbols of all five categories (API_CONTRACT §1.5): THYAO, BRK.B, BRK-B, GC=F, BTC, GRAM.
+_SYMBOL = re.compile(r"[A-Z0-9]+(?:[.\-=][A-Z0-9]+)*")
 _CURRENCY = re.compile(r"[A-Z]{3,5}")
 _DECIMAL = re.compile(r"-?\d+(?:\.\d+)?")
 _ONE_PLACE = {PRICE: Decimal("0.01"), PERCENT: Decimal("0.01"), "ratio": Decimal("0.01")}
@@ -208,7 +212,9 @@ def validate_lens_response(body: Mapping[str, Any]) -> tuple[str, ...]:
         lens, stance = body["lens"], body["stance"]
         if lens not in LENSES or stance not in {s.value for s in Stance}:
             return (INVALID_STANCE,)
-        if body["stance_label"] != STANCE_LABELS[lens][Stance(stance)]:
+        if body["stance_label"] != stance_label(lens, body["category"], Stance(stance)):
+            return (INVALID_STANCE,)
+        if (lens, body["category"]) in NOT_AVAILABLE and stance != Stance.INSUFFICIENT_DATA.value:
             return (INVALID_STANCE,)
         method = METHODS[lens]
         if body["method"] != {"name": method.name, "summary": method.summary, "source": METHOD_SOURCE}:
@@ -276,15 +282,21 @@ def lens_response(
     """
     if not applies_to(result.lens, category):
         raise LensNotApplicable(result.lens, category)
-    if not isinstance(symbol, str) or not _SYMBOL.fullmatch(symbol):
+    if not isinstance(symbol, str) or len(symbol) > MAX_SYMBOL_LENGTH or not _SYMBOL.fullmatch(symbol):
         raise ValueError("symbol must be a canonical instrument symbol")
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     if inputs_as_of is None and result.as_of is not None:
         inputs_as_of = datetime.combine(result.as_of, time(0), tzinfo=timezone.utc)
 
+    unavailable = (result.lens, category) in NOT_AVAILABLE
+    if unavailable:
+        result = _withheld(result)
     facts = lens_facts(result, currency)
-    reasons, changes, risks = template_items(result, {fact.id: fact.value for fact in facts})
+    if unavailable:
+        reasons, changes, risks = not_available_items(result)
+    else:
+        reasons, changes, risks = template_items(result, {fact.id: fact.value for fact in facts})
     template = _body(result, symbol, category, facts, (reasons, changes, risks), TEMPLATE_GENERATOR,
                      now, inputs_as_of, is_fallback=True)
     broken = validate_lens_response(template)
@@ -307,6 +319,18 @@ def lens_response(
         logger.warning("Lens %s answer rejected: %s; template served", result.lens, ", ".join(problems))
         return template
     return candidate
+
+
+def _withheld(result: LensResult) -> LensResult:
+    """``result`` for a NOT_AVAILABLE pair: insufficient_data, keeping only the close and the
+    session counts, so no channel or ATR figure is ever shown even if highs and lows turn up."""
+    close = result.features.get("close")
+    return replace(
+        result, stance=Stance.INSUFFICIENT_DATA,
+        features=MappingProxyType({key: close if key == "close" else None for key in result.features}),
+        conditions=MappingProxyType({key: None for key in result.conditions}),
+        missing_required=(), pullback_depths=None,
+    )
 
 
 def _ask_model(generate: Generator, prompt: str, count: int) -> tuple[Optional[list[str]], tuple[str, ...], str]:
@@ -334,12 +358,12 @@ def _body(result: LensResult, symbol: str, category: str, facts: Sequence[LensFa
         "lens": result.lens,
         "method": {"name": method.name, "summary": method.summary, "source": METHOD_SOURCE},
         "stance": result.stance.value,
-        "stance_label": STANCE_LABELS[result.lens][result.stance],
+        "stance_label": stance_label(result.lens, category, result.stance),
         "facts": [fact.as_dict() for fact in facts],
         "reasons": [_item(item) for item in reasons],
         "what_would_change": [_item(item) for item in changes],
         "risks": [_item(item) for item in risks],
-        "missing": _missing(result),
+        "missing": _missing(result, category),
         "generated_by": generated_by,
         "generated_at": now.astimezone(timezone.utc).isoformat(),
         "inputs_as_of": None if inputs_as_of is None else inputs_as_of.astimezone(timezone.utc).isoformat(),
@@ -352,7 +376,9 @@ def _item(item: Item) -> dict:
     return {"text": item.text, "fact_refs": list(item.fact_refs)}
 
 
-def _missing(result: LensResult) -> list[str]:
+def _missing(result: LensResult, category: str) -> list[str]:
+    if (result.lens, category) in NOT_AVAILABLE:
+        return [NOT_AVAILABLE[(result.lens, category)], *ALWAYS_MISSING[result.lens]]
     missing = []
     for fact_id in result.missing_required:
         if fact_id == HISTORY:

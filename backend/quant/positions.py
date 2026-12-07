@@ -41,7 +41,7 @@ _T = TransactionType
 _NEEDS_SYMBOL = frozenset({_T.BUY, _T.SELL, _T.DIVIDEND, _T.SPLIT})
 _NEEDS_PRICE = frozenset({_T.BUY, _T.SELL, _T.DIVIDEND})
 
-_CURRENCY_CODE = re.compile(r"[A-Z]{3}")
+_CURRENCY_CODE = re.compile(r"[A-Z]{3,5}")   # ISO 4217 plus USDT (API_CONTRACT §8.4)
 
 
 @fixed_context(LedgerError)
@@ -131,7 +131,7 @@ def _computed(value: object, name: str) -> Decimal:
 
 def _require_currency(value: object, name: str) -> None:
     if not isinstance(value, str) or not _CURRENCY_CODE.fullmatch(value):
-        raise ValueError(f"{name} must be a 3-letter upper-case code")
+        raise ValueError(f"{name} must be a 3- to 5-letter upper-case code")
 
 
 @fixed_context(LedgerError)
@@ -219,7 +219,7 @@ def _validate(tx: Transaction) -> None:
         raise LedgerError(f"{where}: {exc}") from exc
 
     if not isinstance(tx.currency, str) or not _CURRENCY_CODE.fullmatch(tx.currency):
-        raise LedgerError(f"{where}: currency must be a 3-letter upper-case code")
+        raise LedgerError(f"{where}: currency must be a 3- to 5-letter upper-case code")
     if fee < ZERO:
         raise LedgerError(f"{where}: fee must not be negative")
     if fx_rate is not None and fx_rate <= ZERO:

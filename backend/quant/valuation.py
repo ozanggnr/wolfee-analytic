@@ -25,7 +25,7 @@ from quant.types import (
     ValuedPosition,
 )
 
-_CURRENCY_CODE = re.compile(r"[A-Z]{3}")
+_CURRENCY_CODE = re.compile(r"[A-Z]{3,5}")   # ISO 4217 plus USDT (API_CONTRACT §8.4)
 
 MISSING_QUOTE = "missing_quote"
 QUOTE_CURRENCY_MISMATCH = "quote_currency_mismatch"
@@ -107,7 +107,7 @@ def _convert_one(
     amount: CurrencyAmount, fx: Mapping[str, FxRate], base_currency: str
 ) -> ConvertedAmount:
     if not isinstance(amount.currency, str) or not _CURRENCY_CODE.fullmatch(amount.currency):
-        raise ValueError("currency must be a 3-letter upper-case code")
+        raise ValueError("currency must be a 3- to 5-letter upper-case code")
     value = to_decimal(amount.amount, "amount")
     if amount.currency == base_currency:
         return ConvertedAmount(amount.currency, value, value, None, None)
@@ -119,7 +119,7 @@ def _convert_one(
 
 def _validate_fx(fx: Mapping[str, FxRate], base_currency: str) -> None:
     if not isinstance(base_currency, str) or not _CURRENCY_CODE.fullmatch(base_currency):
-        raise ValueError("base currency must be a 3-letter upper-case code")
+        raise ValueError("base currency must be a 3- to 5-letter upper-case code")
     for currency, rate in fx.items():
         if rate.base != currency or rate.quote != base_currency:
             raise ValueError(
