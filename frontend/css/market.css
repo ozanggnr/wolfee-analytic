@@ -356,6 +356,7 @@ body.drawer-open { overflow: hidden; }
 .market-cards .stock-quote, .market-cards .stat-item { display: flex; }
 .market-cards .stats-grid { display: grid; }
 .market-cards .symbol-group, .market-cards .stat-item { flex-direction: column; }
+.market-cards .stat-item { justify-content: flex-start; align-items: flex-start; gap: 2px; }
 .market-cards .stock-quote { flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; }
 .market-cards .stock-quote .price-change { align-self: flex-end; }
 .market-cards .stock-price { font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
