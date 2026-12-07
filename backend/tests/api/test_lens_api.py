@@ -143,7 +143,6 @@ def test_turtle_on_gold_is_200_and_insufficient_data():
     assert _gold_turtle()["stance"] == "insufficient_data"
 
 
-@pytest.mark.xfail(strict=True, reason="REQ-48 (Agent 3): the gold + Turtle wording is not implemented yet")
 def test_turtle_on_gold_says_it_is_never_available():
     assert _gold_turtle()["stance_label"] == "Not available for this asset: needs daily highs and lows"
 
@@ -194,7 +193,6 @@ def test_seykota_insight_type_fits_the_column():
     assert all(len(value) <= 20 for value in lens_service.INSIGHT_TYPES.values())
 
 
-@pytest.mark.xfail(strict=True, reason="Agent 3: ai.lenses symbol check rejects '=' in commodity symbols (GC=F)")
 def test_a_commodity_lens_answers():
     symbol, instrument_id = _instrument("commodity", f"Z{secrets.token_hex(2).upper()}=F")
     _history(instrument_id, 260)

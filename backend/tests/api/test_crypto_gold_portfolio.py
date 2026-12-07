@@ -15,12 +15,6 @@ from database import AsyncSessionLocal
 from models import GoldPriceSnapshot, Instrument, StockData
 
 
-# quant.positions / quant.valuation (Agent 3) still accept only 3-letter currency codes, so a
-# USDT trade fails the ledger replay (409). API_CONTRACT §8.4 assigns the 3- to 5-letter change
-# to Agent 3; strict, so these start failing (and must be un-marked) once it lands.
-NEEDS_QUANT_USDT = pytest.mark.xfail(strict=True, reason="Agent 3: quant accepts 3- to 5-letter codes (§8.4)")
-
-
 def url(portfolio: dict, view: str) -> str:
     return f"/api/v1/portfolios/{portfolio['id']}/{view}"
 
@@ -78,7 +72,6 @@ def _position(user, portfolio):
     return body["positions"][0]
 
 
-@NEEDS_QUANT_USDT
 def test_crypto_is_valued_at_price_usdt_times_usdt_try(user, coin, fx_rate):
     portfolio = user.create_portfolio(base_currency="TRY")
     response = user.post(url(portfolio, "transactions"),
@@ -100,7 +93,6 @@ def test_crypto_is_valued_at_price_usdt_times_usdt_try(user, coin, fx_rate):
     assert position["fx_rate"]["base"] == "USDT"
 
 
-@NEEDS_QUANT_USDT
 def test_crypto_without_usdt_try_is_missing_fx_rate(user, coin, fx_rate):
     portfolio = user.create_portfolio(base_currency="TRY")
     user.post(url(portfolio, "transactions"), json=trade("BUY", coin, "2", "100", currency="USDT", fx="42"))
@@ -110,7 +102,6 @@ def test_crypto_without_usdt_try_is_missing_fx_rate(user, coin, fx_rate):
     assert _position(user, portfolio)["unavailable_reason"] == "missing_fx_rate"
 
 
-@NEEDS_QUANT_USDT
 def test_a_usd_fallback_quote_is_never_used_for_a_usdt_position(user, coin, fx_rate):
     portfolio = user.create_portfolio(base_currency="TRY")
     user.post(url(portfolio, "transactions"), json=trade("BUY", coin, "2", "100", currency="USDT", fx="42"))
