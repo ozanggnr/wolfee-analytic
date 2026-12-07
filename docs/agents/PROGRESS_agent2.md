@@ -1,10 +1,24 @@
 # Agent 2 (Backend) progress
 
-Worktree `wolfee/Wolfee-backend`, branch `agent/backend`, merged `integration` fde4f33 on 2026-12-07 (`--no-ff`). Local commits only: no push, no merge.
+Worktree `wolfee/Wolfee-backend`, branch `agent/backend`, merged `integration` fd588d6 on 2026-12-07 (`--no-ff`). Local commits only: no push, no merge.
 Resume protocol: `git status`, read this file, continue from "In progress" / "Next".
 Test scripts (WSL, TESTING §2.1 agent2 names): `scratchpad/v.sh sqlite|pg|mig|migtest|seed|py`.
 
-## Current task (2026-12-07): merge fde4f33, drop xfails, REQ-50
+## Current task (2026-12-07, second): REQ-47 backend gaps (Agent 4's browser test)
+
+Merged `integration` fd588d6 with `--no-ff`; clean.
+
+- [x] 1. `32e95f4` chart by category: `services/instrument_lookup.py` (symbol or provider_symbol, `?category=`,
+      409 ambiguous, never a suffix), `services/chart_service.py` (daily+ from price_history only; 1d/5d Yahoo
+      15m via 120 s cache for bist100/sp500/commodity; crypto/gold intraday 422; gold close-only). Unknown
+      symbols keep the legacy path.
+- [x] 2. `0e5ad12` /api/analyze by category; crypto/gold 422 `analysis_not_available`.
+- [x] 3. `bfb7ee6` `as_of` + `freshness` on /api/exchange-rates, /api/watchlist, /api/opportunities.
+- [x] `5d6cc2f` API_CONTRACT §8.5 notes for Agent 1 to record.
+- Verification (WSL): SQLite 1003 passed / 7 skipped; PG16.16 API 270 passed; migrations up/down/up clean,
+  `alembic check` clean at `f5b1d9a3c742`; migtest 13 passed.
+
+## Earlier task (2026-12-07): merge fde4f33, drop xfails, REQ-50
 
 Merged `integration` fde4f33 (Agent 3's 521d69a, D11r) with `--no-ff`; clean.
 
