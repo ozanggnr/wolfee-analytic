@@ -813,3 +813,57 @@ Extends §5.1.1 and §5.2.1; no new endpoints.
 - **Valuation:** crypto is marked at `price_usdt` and converted with `USDT/TRY` from `exchange_rates`; without it the position is `missing_fx_rate` (D3). Gold is marked at the latest **buying** (alış) price, ons converted with `USD/TRY`. Holdings rows gain `quantity_unit` and, for gold, `"price_basis": "buy"`; other rows `"price_basis": "last"`.
 - `quant.valuation` accepts 3- to 5-letter currency codes (`USDT`); everything else stays deterministic Decimal arithmetic.
 - DIVIDEND and SPLIT are rejected for `crypto` and `gold_tr` instruments (`422`).
+
+### 8.5 Legacy routes for every category (REQ-47 gaps) — Agent 2, APPROVED by the user 2026-12-07 (implemented at `agent/backend` `cf16b2c`, merged into `integration` at `5bbcfff`)
+
+Found by Agent 4's browser test of REQ-47. Additive: existing fields stay; the `?category=` parameter is optional.
+
+**Symbol resolution** (`services/instrument_lookup.py`), used by `/api/chart`, `/api/history`, `/api/analyze`, `/api/live-price` and `/api/ai/analyze`:
+- The path symbol is matched against `instruments.symbol` or `instruments.provider_symbol` (case-insensitive); a suffix is never appended.
+- `?category=<c>` (one of the §8.1 categories) limits the match. A bad value is `400`; no match in that category is `404`.
+- Without `category`, a symbol in two categories is `409 {"code": "ambiguous_symbol", "categories": [...]}` (GRAM: crypto and gold_tr), unless only one of them is listed.
+- A symbol the table does not know, with no `category`, keeps the legacy behaviour of §2.3 (BIST `.IS` guess), so old callers still work.
+
+**`GET /api/chart/{symbol}/{period}[?category=<c>]`** for a resolved instrument:
+
+```json
+{"symbol": "AAPL", "category": "sp500", "currency": "USD", "period": "1mo", "interval": "1d",
+ "source": "price_history", "close_only": false, "as_of": "2026-12-04",
+ "history": [{"time": "2026-12-04", "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 100}]}
+```
+
+- `period`: `1d, 5d, 1wk, 1mo, 3mo, 6mo, 1y, 5y, max`, else `400`.
+- Daily-or-longer (`1wk`=7, `1mo`=31, `3mo`=92, `6mo`=183, `1y`=366, `5y`=1827 calendar days back from the latest stored bar; `max`=everything stored) come from `price_history` only. There is no upstream call. `time` is the trading day `YYYY-MM-DD`; `interval` is `"1d"`; `source` is `"price_history"`.
+- Intraday (`1d`, `5d`): Yahoo 15-minute bars over 5 days, for `bist100`, `sp500` and `commodity` only, through a 120-second in-process cache. A failed fetch is not cached. `time` is `YYYY-MM-DD HH:MM` in UTC; `interval` is `"15m"`; `source` is `"yahoo"`.
+- Crypto and gold intraday: `422 {"code": "intraday_not_available", "category": "<c>"}`.
+- Gold stores closes only: `close_only: true`, and `open`, `high`, `low` and `volume` are null. `close_only` is true for any series without open/high/low.
+- Prices are JSON numbers, for drawing only (as §2.3). `volume` is null when not stored.
+- Nothing stored or fetched for the period: `404`. Other failures: `500`.
+- `as_of` is the last bar's `time`.
+
+**`GET /api/analyze/{symbol}[?category=<c>]`**: resolved `bist100`, `sp500` and `commodity` instruments are analysed by `provider_symbol` (`BRK.B` → `BRK-B`; commodities as commodities). Crypto and gold_tr: `422 {"code": "analysis_not_available", "category": "<c>"}`. Same `400` / `404` / `409` as above; response shape unchanged.
+
+**`GET /api/live-price/{symbol}[?category=<c>]`** for a resolved instrument returns the **§8.1 market item** (`symbol, name, category, listed, currency, quantity_unit, price, change_pct, as_of, freshness, source, equity | gold | crypto`). Decimal strings are returned as stored.
+- `bist100`, `sp500`, `commodity`: the stored quote while `freshness` is `realtime`, `delayed` or `end_of_day`.
+  - Otherwise there is one live Yahoo fetch by `provider_symbol` through a 120-second in-process cache. A failed fetch is not cached.
+  - A live result has `source: "yfinance"`, `freshness: "delayed"` and `as_of` set to the fetch time. Its `equity` indicators (`rsi`, `ma_20`, `volatility`, `prediction`, …) are null (D4).
+  - The fetched quote is written to the quote cache in the background.
+- `crypto`: the stored Binance quote (`crypto.price_usdt`, …). `gold_tr`: the stored snapshot (`gold.buy`, `gold.sell`). There is never an upstream call for either.
+- With no quote at all, the response is `200` with null prices, `as_of: null` and `freshness: "stale"`.
+- Same `400` / `404` / `409` as above; `500` on a defect.
+- Unknown symbols with no `category` keep the legacy `Stock` body and its BIST guess (§2.3).
+
+**`GET /api/history/{symbol}?period=<p>[&category=<c>]`**: a resolved instrument gets the `/api/chart` body plus `name`. The errors are the same as `/api/chart`.
+
+**`GET /api/ai/analyze/{symbol}[?category=<c>]`**: for a resolved `bist100`, `sp500` or `commodity` instrument, the input is the stored quote (found under `symbol` or `provider_symbol`). With no stored quote, it uses one live fetch through the same 120-second cache. Crypto and gold_tr: `422 analysis_not_available`. The response shape is unchanged.
+
+**Still guessing or not covering every category** (not changed). **Decision D12 (user, 2026-12-07): deferred to the next release** — watchlist support for crypto and gold is REQ-51, the BRK.B stored-quote lookup is REQ-52 (Agent 2), the UI part is REQ-53 (Agent 4). Until then the UI hides the watchlist button for crypto and gold; "Add to portfolio" works for every category:
+- `/api/watchlist` (GET, POST, DELETE, `/summary`) and `/api/export/portfolio` (which reuses the watchlist enrichment):
+  - `watchlist_items.market` allows only `BIST100 | US | GLOBAL | COMMODITY`, so crypto and gold cannot be watched. Adding them needs a contract change.
+  - Enrichment looks up `stock_data` by `ticker` (plus `ticker.IS` when the stored market is `BIST100`), so S&P 500 symbols whose provider symbol differs (`BRK.B` → `BRK-B`) miss the cache and fall back to a live fetch under the canonical spelling.
+  - For a symbol known nowhere, `services/watchlist_symbols.resolve` still defaults to BIST (REQ-19 step 4).
+
+**Freshness fields** (`as_of` ISO-8601 UTC or null, and `freshness` one of `realtime | delayed | end_of_day | stale`, the §8.1 rules) are added to:
+- `/api/exchange-rates` rows: USDT/TRY with source `binance` follows the crypto rules; other rates follow the gold/FX refresh (30 min, Istanbul hours). `updated_at` stays.
+- `/api/watchlist` items: the stored quote's time and label. A live Yahoo fallback gets the request time and `delayed`. No data at all gets `null` and `stale`.
+- `/api/opportunities` items: the newest stored quote per symbol. No stored quote gets `null` and `stale`.

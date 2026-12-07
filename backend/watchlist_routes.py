@@ -21,7 +21,7 @@ from database import get_db
 from models import User, WatchlistItem, StockData
 from security_middleware import get_current_user
 from analysis import analyze_stock
-from services import watchlist_symbols
+from services import market_service, watchlist_symbols
 from services.market_display import price_level, rounded
 
 logger = logging.getLogger("watchlist_routes")
@@ -123,6 +123,7 @@ async def _enrich_watchlist_tickers(
     db_stocks = {s.symbol.upper(): s for s in result.scalars().all()}
 
     enriched_list = []
+    now = datetime.now(timezone.utc)
     for item in items:
         sym = item.ticker.upper()
         is_bist = item.market == "BIST100"
@@ -146,7 +147,9 @@ async def _enrich_watchlist_tickers(
                 "currency": stock_record.currency or ("TRY" if is_bist else "USD"),
                 # A null label stays null (D4): no "Bullish" / "Bearish" from one day's move.
                 "prediction": stock_record.prediction,
-                "market_type": stock_record.market_type or item.market
+                "market_type": stock_record.market_type or item.market,
+                # as_of / freshness as in /api/v1/market (§8.1 labels)
+                **market_service.quote_freshness(stock_record.market_type or item.market, stock_record.updated_at, now),
             })
         else:
             # Fallback on-demand analysis
@@ -171,7 +174,10 @@ async def _enrich_watchlist_tickers(
                     "rsi": rounded(live_data.get("rsi"), 1),
                     "currency": live_data.get("currency", "TRY" if is_bist else "USD"),
                     "prediction": live_data.get("prediction", ""),
-                    "market_type": item.market
+                    "market_type": item.market,
+                    # fetched from Yahoo just now: delayed, as of this request
+                    "as_of": now.isoformat(),
+                    "freshness": "delayed",
                 })
             else:
                 # Default placeholder if both DB and live fetch are unavailable
@@ -189,7 +195,9 @@ async def _enrich_watchlist_tickers(
                     "rsi": None,
                     "currency": "TRY" if is_bist else "USD",
                     "prediction": "Data updating",
-                    "market_type": item.market
+                    "market_type": item.market,
+                    "as_of": None,
+                    "freshness": "stale",
                 })
 
     return enriched_list

@@ -129,6 +129,7 @@ Existing response shapes listed in API_CONTRACT §2 are frozen: fields may be ad
 | D10 | ~~Symbols outside the new index lists~~ — **DECIDED by the user 2026-12-05:** Agent 1's default with one change. The 61 current US symbols outside the S&P 500 and the ~19 BIST symbols outside the BIST 100 become inactive: hidden from the category lists, still refreshed and valued for watchlists and portfolios, **and findable through market search (`GET /api/v1/market?q=`) across all categories**, so a user can still find and add e.g. ASML or TSM. Results carry `listed: false` — REQ-42, REQ-43, REQ-44, REQ-47 | API_CONTRACT §8.1, DATABASE_CONTRACT §4.6 |
 | D11 | ~~Agent 3's points at `515ba2b`~~ — **DECIDED by the user 2026-12-06:** (1) Yahoo stays one request per symbol; no undocumented Yahoo batch endpoints; load is controlled by refreshing each market only in its trading hours plus one close-of-day refresh: S&P 500 every 15 min, BIST every 10 min, commodities every 15 min, crypto every 5 min via Binance; watch the logs for 429 after deploy. (2) Turtle on gold is permanently not available (closes only); the response says "Not available for this asset: needs daily highs and lows"; channels are never built from closes. (3) `volume_ratio_50` divides by the average of the 50 sessions before the latest day. (4) Agent 3's extra fact ids, units, `pullback_depths_60_N` and the insufficient-data body are contract. (5) No per-price source label in the UI; `source` stays in API responses for debugging; the UI shows freshness and one general line in the footer and account sheet: "Prices come from third-party public sources and may be delayed. Not investment advice." Bigpara/Hürriyet terms are unconfirmed: acceptable for the private app, revisit (licensed gold source or permission) before any public launch. (6) Every agent uses its own test database names | DEPLOYMENT §12.3–12.4, API_CONTRACT §8.1, §8.2.1, §8.3, TESTING §2.1, REQ-43, REQ-46, REQ-47, REQ-48 |
 | D11r | ~~Revisions after Agent 2's and Agent 3's work~~ — **DECIDED by the user 2026-12-07:** (a) refresh schedule replaces D11 (1): during trading hours held/watched symbols every 15 min, full S&P 500 every 60 min, full BIST 100 every 30 min, commodities every 30 min, unlisted symbols hourly, crypto every 5 min via Binance, one close-of-day refresh per market; ≈ 7,000 Yahoo requests per weekday (built by Agent 2). (b) the Fly app machine must not sleep: `min_machines_running = 1`, about $3–4/month extra; `REFRESH_INTERVAL_MINUTES` removed from `fly.toml`. (c) lens cache key `lens:seykota` for seykota-systematic-trend (`insight_type` is String(20)); no column change. (d) `ai/facts.py` accepting only 3-letter currency codes is acceptable for now (crypto is excluded from the market insight); low-priority REQ-49. (e) BIST 100 list: the user's 101-code list from a public page (the official Borsa İstanbul download was not available); Agent 2 loads it with the diff script, the user reviews the diff before anything is written | DEPLOYMENT §9, §12.3, §12.5; `fly.toml`; API_CONTRACT §8.2 rule 7; DATABASE_CONTRACT §2 `ai_insights`, §4.6; REQ-49, REQ-50 |
+| D12 | ~~Agent 2's REQ-47 gaps at `cf16b2c`~~ — **DECIDED by the user 2026-12-07:** API_CONTRACT §8.5 approved as written by Agent 2. Watchlist support for crypto and gold, and the stored-quote lookup for symbols whose provider symbol differs (BRK.B → BRK-B) in the watchlist, are deferred to the next release. Until then the UI hides the watchlist button for crypto and gold instruments; "Add to portfolio" works for every category — REQ-51, REQ-52, REQ-53 | API_CONTRACT §8.5 |
 
 Decision status after the first branch review (2026-11-11). Every one of D2–D9 is still open:
 
@@ -195,6 +196,7 @@ Merged on 2026-11-16 (user instruction, order quant-ai → backend → frontend)
 - `agent/quant-ai` `f8bef1d` → `6fbb26d` (REQ-35); `agent/backend` `cf440a2` → `7bf4d6b` (REQ-36, REQ-33); `agent/frontend` `ee33aee` → `dd08370` (REQ-32, REQ-34, REQ-37; assets v=16.2). REQ-32 to REQ-37 are DONE.
 - Final verification and the deploy sequence: TESTING.md §5, DEPLOYMENT.md §2.1 and §10. New: REQ-38 (Agent 2, drop the DISCLAIMER import fallback), REQ-39 (Agent 2, client IP from `Fly-Client-IP`, DEPLOYMENT §2.1 D6), REQ-40 (Agent 4, stale CAPTCHA comment).
 - 2026-11-16: deploys move to GitHub Actions on push to `main` (user). Merged `agent/backend` `c238476` → `c9aff26` (REQ-38, REQ-39) and `agent/frontend` `0475bc8` → `3a75e0a` (REQ-40). Dockerfile without `--proxy-headers` / `--forwarded-allow-ips=*` (`037077d`), `.github/workflows/deploy.yml` (`d90f9d9`), `.gitignore` hardened (`2762671`). New REQ-41 (Agent 2, low).
+- 2026-12-07: `agent/backend` `cf16b2c` (REQ-47 backend gaps: category-aware `/api/chart`, `/api/history`, `/api/analyze`, `/api/live-price`, `/api/ai/analyze` via the instruments table; as_of + freshness on exchange rates, watchlist and opportunities) reviewed and merged into `integration` with `--no-ff` (`5bbcfff`). D12: API_CONTRACT §8.5 approved; watchlist crypto/gold and the BRK.B watchlist lookup deferred to the next release (REQ-51, REQ-52 for Agent 2; REQ-53 for Agent 4).
 - 2026-12-07: `agent/backend` `2043b71` (REQ-42 to REQ-45, REQ-50) reviewed and merged into `integration` with `--no-ff` (`a473980`). The user accepted the new Yahoo budget of ≈ 7,290 requests per weekday (101 listed + 50 unlisted BIST codes); schedule unchanged; DEPLOYMENT §12.3 updated. REQ-47 confirmed ready for Agent 4 with the build list in its entry.
 - 2026-12-07: D11r decided by the user. `agent/quant-ai` `521d69a` (USDT codes in quant, contract symbol format in lens responses, REQ-48) reviewed and merged into `integration` with `--no-ff`. DEPLOYMENT §12.3 rewritten (≈ 7,000 Yahoo requests per weekday), §12.5 and `fly.toml`: machine always on; lens key `lens:seykota` recorded; BIST 100 list source recorded (DATABASE_CONTRACT §4.6). REQ-48 done; REQ-49 (Agent 3) and REQ-50 (Agent 2) opened.
 - 2026-12-06: D11 decided by the user (Agent 3's points at `515ba2b`). `agent/quant-ai` `515ba2b` reviewed and merged into `integration` with `--no-ff` so Agent 2 builds on it. DEPLOYMENT §12.3 rewritten with per-market schedules and real request counts (~25,000 Yahoo requests per weekday); API_CONTRACT §8.1/§8.2.1/§8.3 and TESTING §2.1 updated; REQ-43, REQ-46, REQ-47 amended; REQ-48 opened for Agent 3.
@@ -863,6 +865,7 @@ Amended:   Ready (Agent 1, 2026-12-07): the real endpoints are on `integration` 
               and may be delayed. Not investment advice."
            Tests: node --test for the formatters, unit and quantity rules, and the error mapping;
            update the asset version; check at 1200 px and below.
+Amended:   D12 (2026-12-07): the legacy routes the instrument sheet uses (`/api/chart`, `/api/history`, `/api/analyze`, `/api/live-price`, `/api/ai/analyze`) accept `?category=` and resolve through the instruments table (API_CONTRACT §8.5): always pass the market item's category; handle 409 ambiguous_symbol, 422 intraday_not_available (crypto and gold on 1d/5d: offer daily periods only) and 422 analysis_not_available (crypto and gold: no analysis panel); gold charts are close-only (`close_only: true`, draw a line, not candles). The watchlist button is hidden for crypto and gold (REQ-53).
 Status:    open — ready to start (Agent 4)
 
 ID:        REQ-48
@@ -902,4 +905,40 @@ Needs:     (a) Stop reading REFRESH_INTERVAL_MINUTES in main.py and workers.py (
 Why:       The user's decision D11r
 Blocking:  no
 Status:    done — (a) `4f47ba0`; (b) `047f1a6`, 101 codes reviewed by the user, `MANIFEST.json` notes the extra code to reconcile at the next quarterly update; 50 BIST codes are now unlisted (D10). Merged at `a473980` (2026-12-07)
+ID:        REQ-51
+From:      Agent 1 (D12, 2026-12-07)
+To:        Agent 2
+Needs:     Next release. Watchlist support for crypto and gold_tr: watchlist_items.market allows
+           only BIST100 | US | GLOBAL | COMMODITY today. Propose the change to Agent 1 first
+           (DATABASE_CONTRACT and API_CONTRACT; a migration needs the user's approval): resolve
+           watchlist symbols through the instruments table with category (as §8.5), enrich crypto
+           from the stored Binance quote and gold from the stored snapshot, never fetch upstream for
+           them; `/api/export/portfolio` follows. Tests including a Postgres run.
+Why:       The user's decision D12 (deferred from REQ-47)
+Blocking:  no — the UI hides the watchlist button for crypto and gold until this ships (REQ-53)
+Status:    deferred to the next release
+
+ID:        REQ-52
+From:      Agent 1 (D12, 2026-12-07)
+To:        Agent 2
+Needs:     Next release. Watchlist enrichment looks up stock_data by ticker (plus ticker.IS for
+           BIST100), so S&P 500 symbols whose provider symbol differs (BRK.B -> BRK-B) miss the
+           stored quote and fall back to a live fetch under the canonical spelling. Look the quote up
+           through the instrument's provider_symbol (services.instrument_lookup), with a test for
+           BRK.B; also stop the BIST default for unknown symbols in watchlist_symbols.resolve
+           (REQ-19 step 4) if the instruments table can answer.
+Why:       The user's decision D12; correct stored quotes and fewer Yahoo requests
+Blocking:  no
+Status:    deferred to the next release
+
+ID:        REQ-53
+From:      Agent 1 (D12, 2026-12-07)
+To:        Agent 4
+Needs:     Now (with REQ-47): hide the watchlist button for crypto and gold_tr instruments (cards,
+           search results and the instrument sheet); keep "Add to portfolio" for every category.
+           Next release, after REQ-51: show the watchlist button for crypto and gold and display
+           their watchlist rows with the §8.1 fields (gold buy/sell with unit, crypto USDT/TRY).
+Why:       The user's decision D12
+Blocking:  no
+Status:    open (first part with REQ-47; second part after REQ-51)
 ```

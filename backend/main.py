@@ -23,6 +23,8 @@ from workers import _DB_WRITE_LOCK, refresh_all_data, start_periodic_refresh
 from security_middleware import SecurityMiddleware, get_optional_user
 import auth_routes
 import watchlist_routes
+from services import chart_service, instrument_lookup, live_quote_service, market_service
+from services.errors import NotFoundError
 from watchlist_routes import _enrich_watchlist_tickers
 from services import ai_insight_service, insight_readiness
 from services.market_display import portfolio_export_row, stock_card, unavailable_export_row
@@ -271,6 +273,7 @@ async def get_exchange_rates():
         async with AsyncSessionLocal() as session:
             result = await session.execute(select(ExchangeRate))
             rates = result.scalars().all()
+            now = datetime.now(timezone.utc)
             return {
                 "rates": [{
                     "pair": r.pair,
@@ -278,7 +281,8 @@ async def get_exchange_rates():
                     "buying": r.buying,
                     "selling": r.selling,
                     "change_pct": r.change_pct,
-                    "updated_at": ai_insight_service.utc(r.updated_at).isoformat() if r.updated_at else None
+                    "updated_at": ai_insight_service.utc(r.updated_at).isoformat() if r.updated_at else None,
+                    **market_service.rate_freshness(r, now),   # as_of, freshness (§8.1 labels)
                 } for r in rates]
             }
     except Exception as e:
@@ -290,11 +294,60 @@ async def get_exchange_rates():
 # STOCK ANALYSIS & HISTORY
 # ============================================================
 
+async def _resolve_instrument(symbol: str, category: Optional[str]):
+    """The instrument behind a legacy route's symbol (services.instrument_lookup), or None
+    when the table has no such symbol and no category was given (legacy behaviour)."""
+    try:
+        async with AsyncSessionLocal() as session:
+            return await instrument_lookup.resolve(session, symbol, category)
+    except instrument_lookup.InvalidCategory as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except instrument_lookup.AmbiguousSymbol as exc:
+        raise HTTPException(status_code=409, detail={"code": "ambiguous_symbol",
+                                                     "categories": exc.categories}) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+ANALYZABLE_CATEGORIES = ("bist100", "sp500", "commodity")
+
+
+async def _instrument_chart(symbol: str, instrument, period: str) -> dict:
+    try:
+        async with AsyncSessionLocal() as session:
+            return await chart_service.chart(session, instrument, period)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except chart_service.IntradayNotAvailable as exc:
+        raise HTTPException(status_code=422, detail={"code": "intraday_not_available",
+                                                     "category": exc.category}) from exc
+    except Exception as exc:
+        logger.error(f"Chart error for {symbol}: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Chart data unavailable") from exc
+
+
+def _analysis_not_available(instrument) -> HTTPException:
+    return HTTPException(status_code=422, detail={"code": "analysis_not_available",
+                                                  "category": instrument.category})
+
+
 @app.get("/api/analyze/{symbol}")
-async def get_stock_analysis_endpoint(symbol: str):
-    """Returns analysis for a specific stock."""
+async def get_stock_analysis_endpoint(symbol: str, category: Optional[str] = None):
+    """Analysis for a stock or commodity. A symbol in the instruments table (optionally
+    narrowed by ``category``) is analysed by its provider symbol; crypto and gold have no
+    analysis here (422). Symbols the table does not know keep the legacy path below."""
     symbol = validate_symbol_input(symbol)
-    # Auto-append .IS if needed
+    instrument = await _resolve_instrument(symbol, category)
+    if instrument is not None:
+        if instrument.category not in ANALYZABLE_CATEGORIES:
+            raise _analysis_not_available(instrument)
+        data = await asyncio.to_thread(analyze_stock, instrument.provider_symbol,
+                                       instrument.category == "commodity", True)
+        if not data:
+            raise HTTPException(status_code=404, detail="Stock data not found")
+        return data
+
+    # Legacy: auto-append .IS if needed
     if "=" not in symbol and not symbol.endswith(".IS"):
         # Check if it's a global symbol
         if symbol.upper() not in [s.upper() for s in GLOBAL_SYMBOLS]:
@@ -307,15 +360,45 @@ async def get_stock_analysis_endpoint(symbol: str):
     return data
 
 
+async def _store_live_quote(sym: str, d: dict):
+    """Background cache update after a live fetch, so the next poll sees it."""
+    try:
+        from workers import _DB_WRITE_LOCK, _enrich_quotes, _upsert_stock
+        # Re-enriched from stored history: the analyze_stock result may still carry
+        # its legacy single-day estimates, which must not reach the card cache (D4).
+        market_type = d.get("market_type", "GLOBAL")
+        enriched = (await _enrich_quotes([dict(d)], market_type,
+                                         lambda quote: quote.get("currency") or "USD"))[0]
+        async with _DB_WRITE_LOCK, AsyncSessionLocal() as sess:
+            await _upsert_stock(sess, enriched)
+            await sess.commit()
+    except Exception as ex:
+        logger.warning(f"Live-price DB update failed for {sym}: {ex}")
+
+
 @app.get("/api/live-price/{symbol}")
-async def get_live_price(symbol: str, background_tasks: BackgroundTasks):
+async def get_live_price(symbol: str, background_tasks: BackgroundTasks, category: Optional[str] = None):
     """
-    Fetch a real-time price directly from yfinance (bypasses DB cache).
-    Used when a user opens a stock detail modal to show the freshest possible price.
-    Also queues a background DB update so the next poll sees fresh data.
+    The current quote for the stock/asset sheet. A symbol in the instruments table
+    (optionally narrowed by ``category``) gets the §8.1 market item from
+    services.live_quote_service: the stored quote while fresh, else one live Yahoo fetch
+    through a short cache (equities and commodities only), with as_of and freshness.
+    Symbols the table does not know keep the legacy path: a direct fetch, BIST guessed.
     """
     symbol = validate_symbol_input(symbol)
-    # Resolve symbol
+    instrument = await _resolve_instrument(symbol, category)
+    if instrument is not None:
+        try:
+            async with AsyncSessionLocal() as session:
+                quote = await live_quote_service.live_quote(session, instrument)
+        except Exception as exc:
+            logger.error(f"Live price error for {symbol}: {exc}", exc_info=True)
+            raise HTTPException(status_code=500, detail="Live price temporarily unavailable.") from exc
+        if quote.fetched is not None:
+            background_tasks.add_task(_store_live_quote, instrument.provider_symbol, quote.fetched)
+        return quote.item
+
+    # Legacy: resolve the symbol by guessing
     if "=" not in symbol and not symbol.endswith(".IS"):
         if symbol.upper() not in [s.upper() for s in GLOBAL_SYMBOLS]:
             symbol += ".IS"
@@ -326,23 +409,7 @@ async def get_live_price(symbol: str, background_tasks: BackgroundTasks):
         data = analyze_stock(symbol, is_commodity, detailed=True)
         if not data:
             raise HTTPException(status_code=404, detail="Live price unavailable")
-
-        # Queue background DB update so next poll benefits from fresh data
-        async def _update_db(sym, d):
-            try:
-                from workers import _DB_WRITE_LOCK, _enrich_quotes, _upsert_stock
-                # Re-enriched from stored history: the analyze_stock result may still carry
-                # its legacy single-day estimates, which must not reach the card cache (D4).
-                market_type = d.get("market_type", "GLOBAL")
-                enriched = (await _enrich_quotes([dict(d)], market_type,
-                                                 lambda quote: quote.get("currency") or "USD"))[0]
-                async with _DB_WRITE_LOCK, AsyncSessionLocal() as sess:
-                    await _upsert_stock(sess, enriched)
-                    await sess.commit()
-            except Exception as ex:
-                logger.warning(f"Live-price DB update failed for {sym}: {ex}")
-
-        background_tasks.add_task(_update_db, symbol, data)
+        background_tasks.add_task(_store_live_quote, symbol, data)
         return data
 
     except HTTPException:
@@ -353,11 +420,15 @@ async def get_live_price(symbol: str, background_tasks: BackgroundTasks):
 
 
 @app.get("/api/history/{symbol}")
-async def get_stock_history(symbol: str, period: str = "1y"):
-    """Returns historical price data for charts."""
+async def get_stock_history(symbol: str, period: str = "1y", category: Optional[str] = None):
+    """Historical prices. A symbol in the instruments table gets the /api/chart body plus
+    ``name`` (services.chart_service); unknown symbols keep the legacy path."""
     symbol = validate_symbol_input(symbol)
-    if period not in ["1d", "5d", "1wk", "1mo", "3mo", "6mo", "1y", "5y", "max"]:
+    if period not in chart_service.PERIODS:
         raise HTTPException(status_code=400, detail="Invalid period parameter.")
+    instrument = await _resolve_instrument(symbol, category)
+    if instrument is not None:
+        return {**await _instrument_chart(symbol, instrument, period), "name": instrument.name or instrument.symbol}
 
     is_global = symbol.upper() in [s.upper() for s in GLOBAL_SYMBOLS]
     is_commodity = "=" in symbol
@@ -390,11 +461,18 @@ async def get_stock_history(symbol: str, period: str = "1y"):
 
 
 @app.get("/api/chart/{symbol}/{period}")
-async def get_chart_data(symbol: str, period: str):
-    """Chart data endpoint for frontend."""
+async def get_chart_data(symbol: str, period: str, category: Optional[str] = None):
+    """Chart series. A symbol in the instruments table (optionally narrowed by ``category``,
+    required for a symbol listed in two categories) is served by services.chart_service:
+    daily-or-longer periods from price_history, intraday through a short cache. Symbols the
+    table does not know keep the legacy path below."""
     symbol = validate_symbol_input(symbol)
-    if period not in ["1d", "5d", "1wk", "1mo", "3mo", "6mo", "1y", "5y", "max"]:
+    if period not in chart_service.PERIODS:
         raise HTTPException(status_code=400, detail="Invalid period parameter.")
+
+    instrument = await _resolve_instrument(symbol, category)
+    if instrument is not None:
+        return await _instrument_chart(symbol, instrument, period)
 
     is_global = symbol.upper() in [s.upper() for s in GLOBAL_SYMBOLS]
 
@@ -444,6 +522,13 @@ async def get_opportunities():
             stocks = result.scalars().all()
             stock_list = _deduplicate_stocks(stocks)
             opps = get_market_opportunities(cached_data=stock_list)
+            rows_by_symbol = {}
+            for row in stocks:   # the newest stored quote per canonical symbol
+                key = (row.symbol or "").upper().replace(".IS", "").strip()
+                kept = rows_by_symbol.get(key)
+                if kept is None or (row.updated_at and (kept.updated_at is None or row.updated_at > kept.updated_at)):
+                    rows_by_symbol[key] = row
+            now = datetime.now(timezone.utc)
             # Strictly deduplicate opportunities by canonical symbol
             seen_opps = set()
             unique_opps = []
@@ -452,7 +537,10 @@ async def get_opportunities():
                 if not sym or sym in seen_opps:
                     continue
                 seen_opps.add(sym)
-                unique_opps.append(o)
+                row = rows_by_symbol.get(sym)
+                # as_of / freshness of the stored quote; none stored: unknown, so stale.
+                unique_opps.append({**o, **(market_service.quote_freshness(row.market_type, row.updated_at, now)
+                                            if row is not None else {"as_of": None, "freshness": "stale"})})
             return {"opportunities": unique_opps}
     except Exception as e:
         logger.error(f"Opportunities error: {e}")
@@ -504,10 +592,29 @@ async def get_insight():
 
 
 @app.get("/api/ai/analyze/{symbol}")
-async def get_ai_stock_analysis(symbol: str):
-    """Guarded description of one instrument with provenance (D5, REQ-28); the template on any error."""
+async def get_ai_stock_analysis(symbol: str, category: Optional[str] = None):
+    """Guarded description of one instrument with provenance (D5, REQ-28); the template on any error.
+
+    A symbol in the instruments table (optionally narrowed by ``category``) uses its stored
+    quote, else one live fetch through live_quote_service's cache; crypto and gold: 422.
+    Symbols the table does not know keep the legacy exact-symbol lookup."""
     symbol = validate_symbol_input(symbol)
+    instrument = await _resolve_instrument(symbol, category)
+    if instrument is not None and instrument.category not in ANALYZABLE_CATEGORIES:
+        raise _analysis_not_available(instrument)
     try:
+        if instrument is not None:
+            async with AsyncSessionLocal() as session:
+                stock = market_service.stored_row(await market_service.load_one(session, instrument), instrument)
+            if stock is None:
+                entry = await live_quote_service.fetch_cached(instrument.provider_symbol,
+                                                              instrument.category == "commodity")
+                if entry is None:
+                    raise HTTPException(status_code=404, detail="Stock not found")
+                return await ai_insight_service.stock_response(instrument.symbol, entry.data, entry.fetched_at)
+            return await ai_insight_service.stock_response(
+                instrument.symbol, _stock_to_dict(stock), ai_insight_service.utc(stock.updated_at))
+
         async with AsyncSessionLocal() as session:
             stock = (await session.execute(
                 select(StockData).where(StockData.symbol == symbol))).scalar_one_or_none()
