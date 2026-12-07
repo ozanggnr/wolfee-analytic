@@ -169,18 +169,6 @@ export function watchlistSupported(category) {
     return WATCHLIST_CATEGORIES.has(category);
 }
 
-/**
- * The symbol for the legacy chart endpoint, or null when it has no source for
- * the instrument. /api/chart appends ".IS" to a symbol it does not know as
- * global, so only BIST and the "=F" commodity symbols reach the right series.
- */
-export function chartSymbolFor(item) {
-    if (!item || typeof item.symbol !== 'string') return null;
-    if (item.category === 'bist100') return item.symbol;
-    if (item.category === 'commodity' && item.symbol.includes('=')) return item.symbol;
-    return null;
-}
-
 // ---------- Category views (REQ-47 part 2) ----------
 
 /** The API's four sort orders (§8.1), with their labels. */
@@ -320,3 +308,60 @@ export function priceTimeText(record) {
 
 /** The one data-source line for the footer and the account sheet. */
 export const DATA_NOTICE = 'Prices come from third-party public sources and may be delayed. Not investment advice.';
+
+// ---------- Category-aware legacy routes (API_CONTRACT §8.5, REQ-47 amended) ----------
+
+/** Path for /api/live-price, /api/chart or /api/ai/analyze: symbol encoded, category always sent. */
+export function instrumentPath(route, symbol, category, period = null) {
+    if (typeof symbol !== 'string' || symbol === '') return null;
+    const parts = [route, encodeURIComponent(symbol)];
+    if (period) parts.push(encodeURIComponent(period));
+    const query = isCategory(category) ? `?category=${encodeURIComponent(category)}` : '';
+    return `${parts.join('/')}${query}`;
+}
+
+/** Chart periods with their labels; crypto and gold store daily bars only (§8.5). */
+const CHART_PERIODS = Object.freeze([
+    { value: '1d', label: '1 Day', intraday: true },
+    { value: '1mo', label: '1 Month', intraday: false },
+    { value: '1y', label: '1 Year', intraday: false },
+    { value: '5y', label: '5 Years', intraday: false },
+]);
+const DAILY_ONLY = new Set(['crypto', 'gold_tr']);
+export const DEFAULT_CHART_PERIOD = '1y';
+
+export function chartPeriodsFor(category) {
+    return DAILY_ONLY.has(category) ? CHART_PERIODS.filter((p) => !p.intraday) : [...CHART_PERIODS];
+}
+
+/** The analysis panel: BIST 100, S&P 500 and commodities only (§8.5). */
+const ANALYSIS_CATEGORIES = new Set(['bist100', 'sp500', 'commodity']);
+export function analysisAvailable(category) {
+    return ANALYSIS_CATEGORIES.has(category);
+}
+
+function errorCode(detail) {
+    if (detail && typeof detail === 'object') {
+        if (typeof detail.code === 'string') return detail.code;
+        if (detail.detail && typeof detail.detail === 'object' && typeof detail.detail.code === 'string') return detail.detail.code;
+    }
+    return null;
+}
+
+/** Text for a failed chart request; never the server's raw text. */
+export function chartErrorText(status, detail) {
+    const code = errorCode(detail);
+    if (status === 422 && code === 'intraday_not_available') return 'Only daily periods are available for this instrument.';
+    if (status === 404) return 'No price history is stored for this period.';
+    if (status === 409 || code === 'ambiguous_symbol') return 'This symbol is listed in more than one market, so the chart could not be chosen.';
+    return 'Chart data is not available for this period.';
+}
+
+/** Text for a failed analysis request. `hide` is true when analysis does not apply. */
+export function analysisErrorText(status, detail) {
+    const code = errorCode(detail);
+    if (status === 422 && code === 'analysis_not_available') return { text: 'Analysis is not available for this instrument.', hide: true };
+    if (status === 409 || code === 'ambiguous_symbol') return { text: 'This symbol is listed in more than one market, so it could not be analysed.', hide: false };
+    if (status === 404) return { text: 'This instrument was not found.', hide: false };
+    return { text: 'Wolfee AI could not answer just now. Close this panel and try again in a moment.', hide: false };
+}

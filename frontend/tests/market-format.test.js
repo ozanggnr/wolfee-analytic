@@ -96,7 +96,7 @@ test('category counts and update times', () => {
 
 import {
     SORT_OPTIONS, isSort, rangeText, unitPhrase, cryptoBasisText, cryptoQuote,
-    chartSymbolFor, watchlistSupported,
+    watchlistSupported,
 } from '../js/core/market-format.js';
 
 test('the four sort orders of the API', () => {
@@ -127,12 +127,7 @@ test('a crypto fallback price stays USD, never relabelled USDT', () => {
     assert.deepEqual(cryptoQuote({ price: null, currency: 'USDT', crypto: null }), { value: null, currency: 'USDT' });
 });
 
-test('the legacy chart and watchlist are offered only where they serve the symbol', () => {
-    assert.equal(chartSymbolFor({ symbol: 'THYAO', category: 'bist100' }), 'THYAO');
-    assert.equal(chartSymbolFor({ symbol: 'GC=F', category: 'commodity' }), 'GC=F');
-    assert.equal(chartSymbolFor({ symbol: 'AAPL', category: 'sp500' }), null);
-    assert.equal(chartSymbolFor({ symbol: 'GRAM', category: 'gold_tr' }), null);
-    assert.equal(chartSymbolFor({ symbol: 'BTC', category: 'crypto' }), null);
+test('the watchlist is offered only where the API can hold the item', () => {
     assert.equal(watchlistSupported('sp500'), true);
     assert.equal(watchlistSupported('crypto'), false);
     assert.equal(watchlistSupported('gold_tr'), false);
@@ -194,4 +189,51 @@ test('older endpoints show the time they send and nothing invented', () => {
 
 test('the data notice is the exact agreed text', () => {
     assert.equal(DATA_NOTICE, 'Prices come from third-party public sources and may be delayed. Not investment advice.');
+});
+
+import {
+    instrumentPath, chartPeriodsFor, analysisAvailable, chartErrorText, analysisErrorText,
+} from '../js/core/market-format.js';
+
+test('legacy routes always carry the category and an encoded symbol (§8.5)', () => {
+    assert.equal(instrumentPath('/api/live-price', 'GRAM', 'gold_tr'), '/api/live-price/GRAM?category=gold_tr');
+    assert.equal(instrumentPath('/api/chart', 'GC=F', 'commodity', '1y'), '/api/chart/GC%3DF/1y?category=commodity');
+    assert.equal(instrumentPath('/api/ai/analyze', 'BRK.B', 'sp500'), '/api/ai/analyze/BRK.B?category=sp500');
+    assert.equal(instrumentPath('/api/chart', 'A/B', 'bogus', '1y'), '/api/chart/A%2FB/1y');
+    assert.equal(instrumentPath('/api/chart', '', 'crypto'), null);
+});
+
+test('crypto and gold offer daily chart periods only', () => {
+    const values = (c) => chartPeriodsFor(c).map((p) => p.value);
+    assert.deepEqual(values('crypto'), ['1mo', '1y', '5y']);
+    assert.deepEqual(values('gold_tr'), ['1mo', '1y', '5y']);
+    assert.deepEqual(values('sp500'), ['1d', '1mo', '1y', '5y']);
+    assert.deepEqual(values('commodity'), ['1d', '1mo', '1y', '5y']);
+});
+
+test('the analysis panel is for BIST 100, S&P 500 and commodities', () => {
+    assert.equal(analysisAvailable('bist100'), true);
+    assert.equal(analysisAvailable('sp500'), true);
+    assert.equal(analysisAvailable('commodity'), true);
+    assert.equal(analysisAvailable('crypto'), false);
+    assert.equal(analysisAvailable('gold_tr'), false);
+});
+
+test('chart errors read as clear empty states', () => {
+    assert.equal(chartErrorText(422, { detail: { code: 'intraday_not_available' } }), 'Only daily periods are available for this instrument.');
+    assert.equal(chartErrorText(404, { detail: 'No data' }), 'No price history is stored for this period.');
+    assert.match(chartErrorText(409, { detail: { code: 'ambiguous_symbol' } }), /more than one market/);
+    assert.equal(chartErrorText(500, '<b>x</b>'), 'Chart data is not available for this period.');
+});
+
+test('analysis 422 hides the panel; other errors keep it with a message', () => {
+    assert.equal(analysisErrorText(422, { detail: { code: 'analysis_not_available' } }).hide, true);
+    assert.equal(analysisErrorText(409, { code: 'ambiguous_symbol' }).hide, false);
+    assert.equal(analysisErrorText(500, null).hide, false);
+});
+
+test('REQ-53: no watchlist for crypto and gold', () => {
+    assert.equal(watchlistSupported('crypto'), false);
+    assert.equal(watchlistSupported('gold_tr'), false);
+    assert.equal(watchlistSupported('bist100'), true);
 });

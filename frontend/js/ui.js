@@ -319,7 +319,8 @@ function openModal(stock, options = {}) {
     }
     aiSection.hidden = market && options.analyze !== true;
     aiSection.innerHTML = '<button type="button" class="ai-analyze-btn">Ask Wolfee AI for analysis</button>';
-    aiSection.querySelector('.ai-analyze-btn').addEventListener('click', () => askWolfeeAI(stock.symbol));
+    const category = market ? options.category : null;
+    aiSection.querySelector('.ai-analyze-btn').addEventListener('click', () => askWolfeeAI(stock.symbol, category));
 
     updatePortfolioButtonUI(stock.symbol);
     modal.classList.remove('hidden');
@@ -329,15 +330,10 @@ function openModal(stock, options = {}) {
     if (closeBtn) closeBtn.focus();
 
     // Default to 1Y chart. A market item without a chart source shows that it has none.
-    const chartSymbol = market ? options.chartSymbol : stock.symbol;
+    // Market items send their category, so every category has a chart (§8.5)
     const chartArea = document.querySelector('#stock-modal .chart-controls');
-    if (chartArea) chartArea.hidden = !chartSymbol;
-    if (chartSymbol && typeof loadChart === 'function') loadChart(chartSymbol, '1y');
-    else if (!chartSymbol && typeof setChartMessage === 'function') {
-        currentChartSymbol = null;
-        if (window.Plotly) Plotly.purge(document.getElementById('stockChart'));
-        setChartMessage(document.getElementById('stockChart'), 'A price chart is not available for this instrument.', true);
-    }
+    if (chartArea) chartArea.hidden = false;
+    if (typeof loadChart === 'function') loadChart(stock.symbol, '1y', category);
 
     // Silently fetch live price and update modal fields once it arrives
     if (!market) _fetchLivePriceForModal(stock.symbol);
@@ -528,14 +524,16 @@ function renderAIResponse(container, data, textField, highlightLabels = [], sour
     container.replaceChildren(body, ...(meta.childNodes.length > 0 ? [meta] : []), disclaimer);
 }
 
-window.askWolfeeAI = async function(symbol) {
+window.askWolfeeAI = async function(symbol, category = null) {
     const aiSection = document.getElementById('ai-analysis-section');
     if (!aiSection) return;
     
     aiSection.innerHTML = `<div class="ai-response is-loading" role="status"><span class="spinner" aria-hidden="true"></span><span>Wolfee AI is analysing ${esc(symbol.replace('.IS',''))}</span></div>`;
     
     try {
-        const res = await fetch(`${API_URL}/api/ai/analyze/${encodeURIComponent(symbol)}`);
+        const M = window.WolfeeMarketFormat;
+        const path = M ? M.instrumentPath('/api/ai/analyze', symbol, category) : `/api/ai/analyze/${encodeURIComponent(symbol)}`;
+        const res = await fetch(`${API_URL}${path}`);
         if (!res.ok) throw new Error('Analysis failed');
         const data = await res.json();
         const response = document.createElement('div');

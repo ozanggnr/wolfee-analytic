@@ -1,4 +1,5 @@
 let currentChartSymbol = null;
+let currentChartCategory = null;   // market item category, sent on every chart request (§8.5)
 
 /** Writes a loading or empty message into the chart area. */
 function setChartMessage(chartEl, text, isError = false) {
@@ -10,11 +11,18 @@ function setChartMessage(chartEl, text, isError = false) {
     chartEl.appendChild(message);
 }
 
-async function loadChart(symbol, period) {
+function chartPath(symbol, period, category) {
+    const M = window.WolfeeMarketFormat;
+    return M ? M.instrumentPath('/api/chart', symbol, category, period)
+        : `/api/chart/${encodeURIComponent(symbol)}/${encodeURIComponent(period)}`;
+}
+
+async function loadChart(symbol, period, category = currentChartCategory) {
     const chartEl = document.getElementById('stockChart');
     if (window.Plotly) Plotly.purge(chartEl);
     setChartMessage(chartEl, 'Loading chart');
     currentChartSymbol = symbol;
+    currentChartCategory = category || null;
 
     // Update button states
     document.querySelectorAll('.chart-controls button').forEach(b => {
@@ -28,10 +36,10 @@ async function loadChart(symbol, period) {
     });
 
     try {
-        const res = await fetch(`${API_URL}/api/chart/${encodeURIComponent(symbol)}/${encodeURIComponent(period)}`);
+        const res = await fetch(`${API_URL}${chartPath(symbol, period, currentChartCategory)}`);
         if (!res.ok) throw new Error('Chart data unavailable');
         const data = await res.json();
-        if (currentChartSymbol !== symbol) return;
+        if (currentChartSymbol !== symbol || currentChartCategory !== (category || null)) return;
 
         // A bar without a close is skipped; open, high and low may be null
         // and are not used by the line.

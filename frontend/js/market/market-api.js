@@ -4,8 +4,8 @@
  * { ok, status, data | null, error: string | null, detail, retryAfter }.
  */
 
-import { marketQuery } from '../core/market-format.js?v=16.4';
-import { readableApiError } from '../core/api-errors.js?v=16.4';
+import { marketQuery, instrumentPath } from '../core/market-format.js?v=16.5';
+import { readableApiError } from '../core/api-errors.js?v=16.5';
 
 function apiBase() {
     return typeof API_URL !== 'undefined' ? API_URL : '';
@@ -37,6 +37,11 @@ export function getCategories() {
 /** @param {{category?: string, q?: string, sort?: string, limit?: number, offset?: number}} params */
 export function getMarket(params) {
     return getJSON(`/api/v1/market?${marketQuery(params)}`, 'Prices could not be loaded.');
+}
+
+/** The §8.1 market item for one instrument, refreshed (§8.5); category always sent. */
+export function getLivePrice(symbol, category) {
+    return getJSON(instrumentPath('/api/live-price', symbol, category), 'The live price could not be loaded.');
 }
 
 export function getLens(symbol, lens, category) {

@@ -5,12 +5,15 @@
  */
 
 import {
-    chartSymbolFor, watchlistSupported, priceText, freshnessLine, countText, unitPhrase,
+    watchlistSupported, priceText, freshnessLine, countText, unitPhrase,
     cryptoBasisText, cryptoQuote, localTimeText, NOT_AVAILABLE,
-} from '../core/market-format.js?v=16.4';
-import { formatDecimal } from '../core/ledger-format.js?v=16.4';
-import { el, valueEl, changeBadge, unlistedBadge } from './market-render.js?v=16.4';
-import { renderLensSection } from './lens-section.js?v=16.4';
+} from '../core/market-format.js?v=16.5';
+import { formatDecimal } from '../core/ledger-format.js?v=16.5';
+import { el, valueEl, changeBadge, unlistedBadge } from './market-render.js?v=16.5';
+import { renderLensSection } from './lens-section.js?v=16.5';
+import { getLivePrice } from './market-api.js?v=16.5';
+
+let openKey = null;   // "category:symbol" of the item the sheet shows
 
 function figure(label, valueNode) {
     const item = el('div', 'ds-item');
@@ -84,6 +87,27 @@ function figuresFor(item) {
     return [...byCategory, text('Price time', freshnessLine(item.as_of, item.freshness), 'ds-val ds-time')];
 }
 
+function drawFigures(item) {
+    const box = figuresContainer();
+    const grid = el('div', 'detailed-stats-grid asset-stats');
+    grid.append(...figuresFor(item));
+    box.replaceChildren();
+    if (item.listed === false) box.append(unlistedBadge(item));
+    box.append(grid);
+    box.hidden = false;
+}
+
+/**
+ * Replaces the list's figures with /api/live-price's market item (§8.5) when
+ * it arrives for the same instrument. A failed request keeps the list's values.
+ */
+async function refreshLivePrice(item, key) {
+    const result = await getLivePrice(item.symbol, item.category);
+    if (openKey !== key || !result.ok || !result.data || typeof result.data !== 'object') return;
+    if (result.data.category && result.data.category !== item.category) return;
+    drawFigures({ ...item, ...result.data });
+}
+
 function figuresContainer() {
     let box = document.getElementById('asset-figures');
     if (box) return box;
@@ -97,20 +121,13 @@ function figuresContainer() {
 export function openAsset(item) {
     if (!item || typeof window.openModal !== 'function') return;
     const stock = { symbol: item.symbol, name: item.name, currency: item.currency, price: item.price, change_pct: item.change_pct };
-    window.openModal(stock, {
-        market: true,
-        chartSymbol: chartSymbolFor(item),
-        analyze: item.category === 'bist100',
-    });
+    window.openModal(stock, { market: true, category: item.category });
 
-    const box = figuresContainer();
-    const grid = el('div', 'detailed-stats-grid asset-stats');
-    grid.append(...figuresFor(item));
-    box.replaceChildren();
-    if (item.listed === false) box.append(unlistedBadge(item));
-    box.append(grid);
-    box.hidden = false;
+    const key = `${item.category}:${item.symbol}`;
+    openKey = key;
+    drawFigures(item);
     renderLensSection(item);
+    refreshLivePrice(item, key);
 
     const watch = document.getElementById('btn-portfolio-action');
     if (watch) watch.hidden = !watchlistSupported(item.category);
