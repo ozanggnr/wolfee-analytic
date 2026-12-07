@@ -386,6 +386,14 @@ It runs inside the app machine (peak ~150 MB measured locally, next to the app i
 
 **First day:** §12.4. Each refresh logs `refresh <market>[groups]: N requested, M stored`; M well below N, or any 429/418, goes to Agent 1.
 
+### 10.5 Hotfix R1.1, 2026-12-07: frontend v16.8 and page caching (no migration)
+
+R1 went live with a broken page for some browsers: a module imported without the `?v=` stamp came from the browser cache as an older copy, without the `MARKET_EXCHANGES` export, and the page stopped with a SyntaxError. R1.1 stamps every module import with the page version (`frontend/tests/module-graph.test.js` fails on any unstamped import or missing export) and serves every HTML page with `Cache-Control: no-cache, must-revalidate` (`security_middleware.py`, `backend/tests/test_cache_headers.py`); versioned JS and CSS keep `public, max-age=86400, stale-while-revalidate=604800`.
+
+**No migration.** Alembic head stays `f5b1d9a3c742`; nothing under `backend/alembic/`, the models, `fly.toml`, the Dockerfile or the requirements changed since R1. The release command runs `alembic upgrade head` (no-op: "already at head", no "Running upgrade" line) and the universe sync (`0 inserted, 0 updated`, unless the lists changed on the live database).
+
+**After the deploy:** open the site once in a normal window (no hard reload needed): the page must load with no console error. `curl -sI https://wolfee-analytic.fly.dev/ | grep -i cache-control` shows `no-cache, must-revalidate`.
+
 ---
 
 ## 11. Requests raised by this plan
