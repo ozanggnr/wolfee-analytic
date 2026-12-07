@@ -77,7 +77,6 @@ primary_region = "fra"
   APP_BASE_URL = "https://wolfee-analytic.fly.dev"
   CORS_ORIGINS = "https://wolfee-analytic.fly.dev"
   REQUIRE_EMAIL_VERIFICATION = "false"   # no e-mail provider at launch (D2)
-  REFRESH_INTERVAL_MINUTES = "30"
   # Never set on Fly: AUTO_VERIFY_DEV
 
 [http_service]
@@ -85,7 +84,7 @@ primary_region = "fra"
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1               # stays running: refreshes and history run in-process (§12.5)
 
   [http_service.concurrency]
     type = "requests"
@@ -126,7 +125,7 @@ Set secrets with `fly secrets set NAME=…`. **No values are recorded here.**
 | `APP_BASE_URL` | env | yes | Used in e-mail links; Fly has no `RAILWAY_PUBLIC_DOMAIN` |
 | `CORS_ORIGINS` | env | yes | The Fly URL (plus any proxy origin, §6) |
 | `REQUIRE_EMAIL_VERIFICATION` | env | yes | `false` at launch (D2, set in `fly.toml`) |
-| `GEMINI_MODEL`, `AI_INSIGHT_CACHE_HOURS`, `SESSION_DURATION_DAYS`, `REFRESH_INTERVAL_MINUTES` | env | no | Defaults in code |
+| `GEMINI_MODEL`, `AI_INSIGHT_CACHE_HOURS`, `SESSION_DURATION_DAYS` | env | no | Defaults in code (`REFRESH_INTERVAL_MINUTES` is no longer set: fixed per-market intervals, §12.3) |
 | `AUTO_VERIFY_DEV` | env | **must not be set** | Development only |
 
 `RAILWAY_ENVIRONMENT` / `RAILWAY_PUBLIC_DOMAIN` are read by the code but will be absent on Fly. `COOKIE_SECURE`, `APP_BASE_URL` and `CORS_ORIGINS` replace what they did.
@@ -247,6 +246,8 @@ List prices from fly.io/pricing as of 2026-11-11: shared-cpu-1x 256 MB **$2.19/m
 | **Total** | **≈ $6 / month** | **≈ $1–3 / month** |
 
 With Managed Postgres instead: ≈ $42+/month. A dedicated IPv4 would add $2/month and is not needed.
+
+**Since 2026-12-07 the app machine is always on** (`min_machines_running = 1`, §12.5): use the "Always on" app row, **$3.69/month**, about $3–4/month more than scale-to-zero. Expected total ≈ $4–6/month with self-hosted Postgres.
 
 Do not count on a free allowance; check the Fly billing page after the first month. Set a spending alert in the Fly dashboard.
 
@@ -406,26 +407,29 @@ About **60 MB per year** with indexes and slack, ~250 MB after 5 years. The Fly 
 
 Steady state **~250–300 MB**, peaks **~350–400 MB** with exports and refreshes overlapping. **512 MB is enough, on two conditions:** history and enrichment run in chunks (never all instruments in one DataFrame), and fetch concurrency stays at today's 4–6. Recommended cushion: `swap_size_mb = 512` under `[[vm]]` in `fly.toml` (Agent 1 change when REQ-43 merges). Move to 1 GB only if the measured peak passes ~420 MB or the logs show an OOM kill. The Postgres machine needs no change at this size.
 
-### 12.3 Daily upstream calls (schedule decided by the user 2026-12-06)
+### 12.3 Daily upstream calls (schedule D11 revised by the user 2026-12-07; built by Agent 2 in `services/refresh_schedule.py`)
 
-**Yahoo is one HTTP request per symbol per refresh, batched or not.** `yfinance.download` with 100 symbols still sends 100 chart requests (at most 4 in flight); batching (`data_sources/yf_batch.py`, `515ba2b`) bounds threads and memory on our side, not Yahoo's request count. Undocumented Yahoo multi-symbol endpoints are **not** used (user, 2026-12-06). The load is controlled by schedule instead:
+**Yahoo is one HTTP request per symbol per refresh, batched or not.** `yfinance.download` with 100 symbols still sends 100 chart requests (at most 4 in flight). Undocumented Yahoo multi-symbol endpoints are **not** used (user, 2026-12-06). The load is controlled by schedule: each market refreshes only during its trading hours, in groups with their own intervals, plus one close-of-day refresh. The scheduler ticks every 5 minutes.
 
-| Market | Refreshes only during | Interval | Refreshes per trading day | Symbols per refresh | Requests per refresh | Requests per trading day |
-|--------|-----------------------|----------|---------------------------|---------------------|----------------------|--------------------------|
-| S&P 500 (yfinance) | 09:25–16:30 ET, Mon–Fri | 15 min | 29 + 1 close-of-day = **30** | 503 listed + ~61 unlisted (D10) | **~564** | **~16,900** |
-| BIST 100 (yfinance) | 09:55–18:30 TR, Mon–Fri | 10 min | 52 + 1 = **53** | 100 listed + ~19 unlisted | **~119** | **~6,300** |
-| Commodities (yfinance) | Sun 18:00 – Fri 17:00 ET, ~24 h on weekdays | 15 min | ~96 + 1 = **~97** | 13 | **13** | **~1,260** |
-| Daily history (yfinance) | once per instrument after its close | — | 1 | ~700 | — | **~700** (+ ~700 once for the 1-year back-fill, in chunks of 50 with a 2 s pause) |
-| Crypto (Binance `/api/v3/ticker/24hr`, all pairs needed in one call) | always | 5 min | **288** | 25 USDT pairs + their TRY pairs + `USDTTRY` (21–100 symbols) | **1** (weight 40) | **288** requests, weight ~11,500 per day |
-| Crypto history (Binance `/api/v3/klines` 1d) | once per UTC day | — | 1 | 25 | 25 (weight 2 each) | **25** (+ 25 once for 365 days) |
-| Turkish gold (bigpara, one page lists all nine types) | 09:00–19:00 TR, Mon–Fri | 30 min (unchanged) | ~21 | 1 page | **1** | **~21** |
-| TCMB FX XML | same as gold | 30 min | ~21 | 1 | **1** | **~21** |
+| Group | Hours (local) | Interval | Refreshes per weekday | Symbols | Yahoo requests per weekday |
+|-------|---------------|----------|-----------------------|---------|----------------------------|
+| S&P 500, full list | 09:30–16:00 ET, Mon–Fri | 60 min | 7 | 503 | ~3,500 |
+| US unlisted (D10) | same | 60 min | 7 | ~61 | ~430 |
+| BIST 100, full list | 10:00–18:00 TR, Mon–Fri | 30 min | 16 | 100 | ~1,600 |
+| BIST unlisted (D10) | same | 60 min | 8 | ~19 | ~150 |
+| Commodities | Sun 18:00 – Fri 17:00 ET (~23 h per weekday) | 30 min | ~46 | 13 | ~600 |
+| Held or watched symbols (any user's ledger or watchlist) | each market's hours | 15 min | US 26, BIST 32 | H | at most 26 per held US symbol and 32 per held BIST symbol per weekday (less where a full refresh already covers that slot) |
+| Close-of-day (quote and the day's history bar) | US 16:15 ET, BIST 18:20 TR, commodities 17:15 ET | once | 1 per market | ~700 | ~700 |
+| Crypto (Binance `/api/v3/ticker/24hr`, one call for all pairs) | always | 5 min | 288 | 25 USDT pairs + TRY pairs + `USDTTRY` | 0 Yahoo; 288 Binance requests, weight ~40 each |
+| Crypto history (Binance `/api/v3/klines` 1d) | once per UTC day | — | 1 | 25 | 0 Yahoo; 25 Binance |
+| Turkish gold (bigpara, one page) and TCMB FX | 09:00–19:00 TR, Mon–Fri | 30 min | ~20 | 1 page each | 0 Yahoo; ~20 each |
 
-Totals per weekday: **Yahoo ≈ 25,000 requests** (≈ 22,000 without the unlisted symbols; today, with 361 symbols every 30 min, it is ≈ 6,200), Binance ≈ 313 requests, bigpara and TCMB ≈ 21 each. Weekends: crypto only, plus commodities from Sunday 18:00 ET.
+**Totals per weekday: Yahoo ≈ 7,000 requests** plus the held-symbol refreshes (with 20 held US and 20 held BIST symbols, about +1,000). Previously planned schedule (D11, 2026-12-06): ≈ 25,000; the pre-expansion app with 361 symbols every 30 minutes: ≈ 6,200. One-off back-fill: ~700 requests, in chunks of 50 with a 2 s pause. Weekends: crypto only, plus commodities from Sunday 18:00 ET. Binance ≈ 313 requests per day; bigpara and TCMB ≈ 20 each. `refresh_schedule.weekday_budget` computes the same figures from the live counts.
 
-- **Busiest moment:** the S&P 500 refresh, ~564 requests every 15 minutes, about 0.6 requests per second on average across the US session. With 4 in flight at ~0.3–0.6 s each, one S&P refresh takes roughly 45–90 s, well inside its 15-minute slot. During the overlap of the two sessions (about one hour, 17:25–18:30 TR) BIST adds ~119 requests every 10 minutes.
+- **Busiest moment:** the hourly S&P 500 refresh, ~503 requests (plus ~61 unlisted on the same hour), 4 in flight: roughly 45–90 s. BIST overlaps the US session for about 30 minutes (09:30–10:00 ET = 17:30–18:00 TR).
 - **Binance:** weight ~40 per 5 minutes against a limit of 6,000 per minute; the client keeps a budget of half the limit and stops on 418.
-- **Risk: Yahoo throttling (HTTP 429)** at ~25,000 requests per weekday from one Fly IP. Nothing here is a documented quota, so it must be watched (§12.4). If 429s appear, first refresh the unlisted symbols hourly instead of every interval (-3,000 per day), then lengthen the S&P 500 interval.
+- **Risk: Yahoo throttling (HTTP 429)** from one Fly IP. Nothing here is a documented quota, so it is watched (§12.4). If 429s appear, lengthen the full-list intervals first; held symbols keep 15 minutes.
+- **The machine must be running for any of this** (§12.5): nothing refreshes, no close-of-day history is written and no gold snapshot is taken while it is stopped.
 
 ### 12.4 Checks after REQ-43 lands (Agent 2 reports)
 
@@ -438,3 +442,7 @@ fly logs -a wolfee-analytic --no-tail | grep -ciE '429|Too Many Requests|418'   
 ```
 
 A non-zero count goes to Agent 1 with the time and market; the remedies are in §12.3.
+
+### 12.5 The app machine stays running (user, 2026-12-07)
+
+Refreshes, close-of-day history and gold snapshots run inside the app process. With `min_machines_running = 0` Fly stops the machine when no one is using the site, and those jobs do not run while it is stopped. `fly.toml` now sets `min_machines_running = 1`: Fly keeps one machine in `fra` running and does not auto-stop it (`auto_stop_machines` only stops machines above that minimum). Extra cost: the shared-cpu-1x 512 MB machine runs all month, **$3.69/month** instead of ≈ $0.30, so **about $3–4/month more** (§9). The unused `REFRESH_INTERVAL_MINUTES` was removed from `fly.toml` (the scheduler has fixed per-market intervals).

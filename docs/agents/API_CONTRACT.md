@@ -728,7 +728,7 @@ Rules (D5 revised, COORDINATION §9):
 4. **No personal data.** The lens never reads a user's holdings, cash or risk budget; it is the same for every viewer. No sizing, no Turtle units, no "portfolio heat".
 5. **Insufficient data.** If a required fact is missing, `stance` is `insufficient_data`, the missing input is named in `missing`, and no model call is made.
 6. **Provenance and disclaimer** as in §2.4. The vendored `backend/ai/skills/**` files are never sent to the model (PROVENANCE.md).
-7. **Caching.** One generation per `(instrument, lens, inputs_as_of date)`, stored in `ai_insights` with `insight_type = 'lens:<lens>'`, `symbol`, the full JSON body in `insight_text` and the §4.4 provenance columns (no DDL). Concurrent first requests generate once.
+7. **Caching.** One generation per `(instrument, lens, inputs_as_of date)`, stored in `ai_insights` with `insight_type = 'lens:<lens>'` (`ai_insights.insight_type` is String(20), no column change: `seykota-systematic-trend` is stored as **`lens:seykota`**; the other three use their full names `lens:darvas-box`, `lens:turtle-trading`, `lens:minervini-vcp`; user, 2026-12-07), `symbol`, the full JSON body in `insight_text` and the §4.4 provenance columns (no DDL). Concurrent first requests generate once.
 
 #### 8.2.1 Facts, units and the insufficient-data body (as implemented, `agent/quant-ai` `515ba2b`, recorded 2026-12-06)
 
