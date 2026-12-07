@@ -4,13 +4,13 @@
  * (ledger-format.js). A null figure is "Not available", never estimated.
  */
 
-import { escapeHTML as esc } from '../core/safe-html.js?v=16.7';
-import { NOT_AVAILABLE, formatTimestamp } from '../core/market-fields.js?v=16.7';
+import { escapeHTML as esc } from '../core/safe-html.js?v=16.8';
+import { NOT_AVAILABLE, formatTimestamp } from '../core/market-fields.js?v=16.8';
 import {
     quantityUnitText, priceBasisText,
     formatMoney, formatQuantity, formatRatioAsPercent, decimalSign,
     partialTotalText, unavailableReasonText, freshnessText, TRANSACTION_TYPES,
-} from '../core/ledger-format.js?v=16.7';
+} from '../core/ledger-format.js?v=16.8';
 
 const TYPE_LABELS = {
     BUY: 'Buy', SELL: 'Sell', DIVIDEND: 'Dividend', SPLIT: 'Split',

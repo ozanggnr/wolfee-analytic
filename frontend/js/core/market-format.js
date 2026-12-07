@@ -7,8 +7,8 @@
  * display (REQ-34 d), as text.
  */
 
-import { NOT_AVAILABLE } from './market-fields.js?v=16.7';
-import { roundDecimalString } from './ledger-format.js?v=16.7';
+import { NOT_AVAILABLE } from './market-fields.js?v=16.8';
+import { roundDecimalString } from './ledger-format.js?v=16.8';
 
 export { NOT_AVAILABLE };
 

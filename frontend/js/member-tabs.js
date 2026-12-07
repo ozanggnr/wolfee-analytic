@@ -5,7 +5,7 @@
  * Each tab switch writes its link to the address bar.
  */
 
-import { isMemberTab, tabForHash, hashForTab, resolveTab, signInReason } from './core/tab-access.js?v=16.7';
+import { isMemberTab, tabForHash, hashForTab, resolveTab, signInReason } from './core/tab-access.js?v=16.8';
 
 const MEMBER_BUTTONS = ['tab-ledger', 'tab-ledger-m', 'tab-portfolio', 'tab-portfolio-m'];
 

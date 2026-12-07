@@ -232,7 +232,9 @@
     background: var(--color-overlay);
     animation: view-in var(--duration-base) var(--ease-standard);
 }
-html.drawer-open, body.drawer-open { overflow: hidden; overscroll-behavior: none; }
+/* Only the root is locked: overflow on body would make it the sticky top bar's
+   scroll box, and the bar would leave the screen when the page was scrolled. */
+html.drawer-open { overflow: hidden; overscroll-behavior: none; scrollbar-gutter: stable; }
 .sidebar-backdrop { touch-action: none; }
 
 /* Top-bar menu button, left of the logo: a menu icon, a close icon while the panel is open */

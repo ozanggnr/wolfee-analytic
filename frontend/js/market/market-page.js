@@ -8,14 +8,14 @@
  * choice closes it. The bottom tab bar is unchanged.
  */
 
-import { getCategories, getMarket } from './market-api.js?v=16.7';
+import { getCategories, getMarket } from './market-api.js?v=16.8';
 import {
     CATEGORIES, DEFAULT_CATEGORY, PAGE_SIZE, isCategory, categoryName,
     countLabel, updatedText, localTimeText,
     SORT_OPTIONS, DEFAULT_SORT, isSort, rangeText, QUERY_MAX_LENGTH, usesCards,
-} from '../core/market-format.js?v=16.7';
-import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, marketCard, skeletonCards, el } from './market-render.js?v=16.7';
-import { openAsset } from './asset-sheet.js?v=16.7';
+} from '../core/market-format.js?v=16.8';
+import { categoryEntry, searchResult, listMessage, skeletonRows, marketRow, marketCard, skeletonCards, el } from './market-render.js?v=16.8';
+import { openAsset } from './asset-sheet.js?v=16.8';
 
 const CATEGORY_STORAGE_KEY = 'wolfee_market_category';
 const SEARCH_DEBOUNCE_MS = 250;

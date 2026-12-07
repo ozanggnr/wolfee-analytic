@@ -7,12 +7,12 @@
  * The page never computes a figure: everything shown comes from the API.
  */
 
-import * as api from './ledger-api.js?v=16.7';
-import * as render from './ledger-render.js?v=16.7';
+import * as api from './ledger-api.js?v=16.8';
+import * as render from './ledger-render.js?v=16.8';
 import {
     buildTransactionBody, transactionFieldsForType, QUANTITY_LABELS, MARKET_EXCHANGES,
     exchangeForCategory, incomeAllowed, ledgerMessageField,
-} from '../core/ledger-format.js?v=16.7';
+} from '../core/ledger-format.js?v=16.8';
 
 const SELECTED_KEY = 'wolfee_ledger_selected';
 const NAME_MAX_LENGTH = 100;

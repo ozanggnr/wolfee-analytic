@@ -6,8 +6,8 @@
 import {
     categoryName, countLabel, updatedText, priceText, changeText, freshnessLine, unlistedText,
     unitPhrase, cryptoBasisText, cryptoQuote, NOT_AVAILABLE, compactCountText, trendText, asOfText,
-} from '../core/market-format.js?v=16.7';
-import { roundDecimalString } from '../core/ledger-format.js?v=16.7';
+} from '../core/market-format.js?v=16.8';
+import { roundDecimalString } from '../core/ledger-format.js?v=16.8';
 
 /** An element with a class and, optionally, its text. */
 export function el(tag, className = '', text = null) {
