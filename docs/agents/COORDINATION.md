@@ -132,6 +132,7 @@ Existing response shapes listed in API_CONTRACT §2 are frozen: fields may be ad
 | D12 | ~~Agent 2's REQ-47 gaps at `cf16b2c`~~ — **DECIDED by the user 2026-12-07:** API_CONTRACT §8.5 approved as written by Agent 2. Watchlist support for crypto and gold, and the stored-quote lookup for symbols whose provider symbol differs (BRK.B → BRK-B) in the watchlist, are deferred to the next release. Until then the UI hides the watchlist button for crypto and gold instruments; "Add to portfolio" works for every category — REQ-51, REQ-52, REQ-53 | API_CONTRACT §8.5 |
 | R1 | **Release 2026-12-07 (market categories)** — `main` fast-forwarded to `integration` by Agent 1; not pushed. Contents: REQ-42 to REQ-48, REQ-50, REQ-53 (first part), API_CONTRACT §8.1–§8.5, migration `f5b1d9a3c742`. The user approved the UI (Agent 4's screenshots, 2026-12-07). Deploy runbook: DEPLOYMENT §10.4 | DEPLOYMENT §10.4, TESTING §5 |
 | R1.1 | **Hotfix 2026-12-07 (frontend v16.8, page caching)** — `main` fast-forwarded to `integration` by Agent 1; not pushed. Contents: `agent/frontend` `4ac4a3d` (version-stamped module imports and the module-graph test, fixing the live `MARKET_EXCHANGES` SyntaxError; share card grid for BIST 100 and S&P 500; markets panel from a top-bar menu button, left sidebar removed, mobile panel below the top bar; Portfolio and Watchlist for signed-in users only; market insight collapsed by default; "no price history yet" chart states) and `Cache-Control: no-cache, must-revalidate` on every HTML page (Agent 4's suggestion, made by Agent 1). **No migration** (head stays `f5b1d9a3c742`). Deploy notes: DEPLOYMENT §10.5 | DEPLOYMENT §10.5, TESTING §5 |
+| R1.2 | **Hotfix 2026-12-08 (AI model path)** — `main` fast-forwarded to `integration` by Agent 1; not pushed. Production with `GEMINI_API_KEY`: a lens request waited about 7 minutes (SDK default retry up to 600 s, then `504 Deadline Exceeded`), the model chain then walked every listed model into the free-tier daily quota (20 requests per model), and the template served was cached for the day. Fix by Agent 1 as a small hotfix in Agent 3's `ai_service.py` and Agent 2's `services/lens_service.py`: one model from `GEMINI_MODEL`, one 20 s attempt without SDK retry, a pause after failures (quota 15 min, config 60 min, transient 60 s), failed-model templates not cached; `tests/api/test_model_failures.py` (fake Gemini client). No migration. Follow-ups: REQ-56 (Agent 4), REQ-57 (Agent 3) | DEPLOYMENT §10.6, TESTING §5 |
 
 Decision status after the first branch review (2026-11-11). Every one of D2–D9 is still open:
 
@@ -200,6 +201,7 @@ Merged on 2026-11-16 (user instruction, order quant-ai → backend → frontend)
 - 2026-11-16: deploys move to GitHub Actions on push to `main` (user). Merged `agent/backend` `c238476` → `c9aff26` (REQ-38, REQ-39) and `agent/frontend` `0475bc8` → `3a75e0a` (REQ-40). Dockerfile without `--proxy-headers` / `--forwarded-allow-ips=*` (`037077d`), `.github/workflows/deploy.yml` (`d90f9d9`), `.gitignore` hardened (`2762671`). New REQ-41 (Agent 2, low).
 - 2026-12-07: release R1. `agent/frontend` `a71970a` (REQ-47, REQ-53 first part, sheet wiring) reviewed and merged into `integration` with `--no-ff` (`b819423`); `origin/main` `d2e66e3` (LICENSE, added on GitHub) merged (`b4d9875`) so `main` fast-forwards. Full verification, a production-shaped release rehearsal and a browser smoke test at 1440 and 390 px passed (TESTING §5). REQ-47 done; REQ-53 first part done. New: REQ-54 (Agent 4, low: USDT/TRY ticker sheet), REQ-55 (Agent 2, low: WBD has no Yahoo quote).
 - 2026-12-07: hotfix R1.1. `agent/frontend` `4ac4a3d` (v16.8) reviewed and merged into `integration` with `--no-ff` (`2d01ec3`); every HTML page now served with `Cache-Control: no-cache, must-revalidate`, with tests (`2639f9e`). WSL: backend 1026 passed, frontend 124/124 (module-graph test included), PG16 API 284; no migration; browser smoke signed out and signed in at 390 and 1440 px passed (TESTING §5).
+- 2026-12-08: hotfix R1.2 (AI model path). Diagnosed from `fly logs` (read-only): 504 after ~7 min on a lens call, then 429 free-tier quota (20 per day for gemini-3.6-flash); every failure already returned the template with 200, but only after the wait, and the template was cached for the day. Fixed in `6e16776` (Agent 1 hotfix in `ai_service.py` and `services/lens_service.py`, tests with a fake Gemini client). WSL: backend 1059 passed, frontend 124/124, PG16 API 317. New: REQ-56 (Agent 4: client timeout and lens request reuse), REQ-57 (Agent 3: move to `google-genai`). The free tier allows 20 model calls per day; more needs a paid Gemini plan (user's decision).
 - 2026-12-07: `agent/backend` `cf16b2c` (REQ-47 backend gaps: category-aware `/api/chart`, `/api/history`, `/api/analyze`, `/api/live-price`, `/api/ai/analyze` via the instruments table; as_of + freshness on exchange rates, watchlist and opportunities) reviewed and merged into `integration` with `--no-ff` (`5bbcfff`). D12: API_CONTRACT §8.5 approved; watchlist crypto/gold and the BRK.B watchlist lookup deferred to the next release (REQ-51, REQ-52 for Agent 2; REQ-53 for Agent 4).
 - 2026-12-07: `agent/backend` `2043b71` (REQ-42 to REQ-45, REQ-50) reviewed and merged into `integration` with `--no-ff` (`a473980`). The user accepted the new Yahoo budget of ≈ 7,290 requests per weekday (101 listed + 50 unlisted BIST codes); schedule unchanged; DEPLOYMENT §12.3 updated. REQ-47 confirmed ready for Agent 4 with the build list in its entry.
 - 2026-12-07: D11r decided by the user. `agent/quant-ai` `521d69a` (USDT codes in quant, contract symbol format in lens responses, REQ-48) reviewed and merged into `integration` with `--no-ff`. DEPLOYMENT §12.3 rewritten (≈ 7,000 Yahoo requests per weekday), §12.5 and `fly.toml`: machine always on; lens key `lens:seykota` recorded; BIST 100 list source recorded (DATABASE_CONTRACT §4.6). REQ-48 done; REQ-49 (Agent 3) and REQ-50 (Agent 2) opened.
@@ -965,5 +967,35 @@ Needs:     WBD (S&P 500 list) gets no quote from Yahoo ("possibly delisted; no p
            reviewed by the user); until then it shows "Not available".
 Why:       One listed instrument without prices
 Blocking:  no — low priority
+Status:    open
+
+ID:        REQ-56
+From:      Agent 1 (R1.2 AI hotfix, 2026-12-08)
+To:        Agent 4
+Needs:     The lens view (lens-section.js showLens via market-api getJSON) and "Ask Wolfee AI"
+           (ui.js askWolfeeAI) fetch without a time limit. Add a client timeout (AbortController,
+           about 45 s; the server now answers within about 25 s) that shows a clear message
+           ("Wolfee AI did not answer in time. Try again in a moment.") instead of an endless
+           "Loading the view". Keep the answer of a lens request that finishes after the user
+           switched lens (cache it), so switching back does not fire the same request again
+           (production showed 4 identical requests for one lens). When is_fallback is true and
+           generated_by is "template", the view may say the rule-based text is shown because the
+           AI is unavailable. Bump the asset version; node --test for the timeout path.
+Why:       Production 2026-12-08: a 7-minute model wait left the lens loading with no message
+Blocking:  no — the server fix (R1.2) bounds the wait; this is the client-side safety net
+Status:    open
+
+ID:        REQ-57
+From:      Agent 1 (R1.2 AI hotfix, 2026-12-08)
+To:        Agent 3
+Needs:     `google-generativeai` 0.8.6 is end-of-life (the package warns at import: "All support
+           for the google.generativeai package has ended"). Move ai_service to the `google-genai`
+           client with the same contract: one model from GEMINI_MODEL, one attempt with
+           GEMINI_TIMEOUT_SECONDS and no retry, classify_error (quota / config / transient) and the
+           pause, `_new_model` (or an equivalent seam) so tests/api/test_model_failures.py keeps
+           faking the SDK. requirements.txt and requirements.lock (with hashes) change; tell
+           Agent 1 before merging.
+Why:       No fixes or model updates will reach the old SDK
+Blocking:  no — next release
 Status:    open
 ```

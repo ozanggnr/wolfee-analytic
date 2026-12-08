@@ -394,6 +394,19 @@ R1 went live with a broken page for some browsers: a module imported without the
 
 **After the deploy:** open the site once in a normal window (no hard reload needed): the page must load with no console error. `curl -sI https://wolfee-analytic.fly.dev/ | grep -i cache-control` shows `no-cache, must-revalidate`.
 
+### 10.6 Hotfix R1.2, 2026-12-08: AI model path (no migration)
+
+With `GEMINI_API_KEY` set, each model call is now one attempt at `GEMINI_MODEL` (default `gemini-3.6-flash`, the model the live API named in its quota error) with a 20 s timeout (`GEMINI_TIMEOUT_SECONDS`) and no SDK retry. After a failure the model is not called for a while and every AI surface serves the template at once: 15 minutes after a 429, 60 minutes after an unknown model or bad key, 60 seconds after a timeout or 5xx. A lens template served because the model failed is not cached, so the lens recovers when the model does.
+
+**Capacity:** the Gemini free tier allows 20 requests per day per model. Each first view of a lens (per instrument and lens, per daily close) and each "Ask Wolfee AI" costs one request, and the market insight about one every 4 hours. More needs a paid Gemini plan (user's decision); until then the templates answer.
+
+**After the deploy, log lines to expect** (`fly logs -a wolfee-analytic`):
+
+- `Gemini answering with model gemini-3.6-flash`: the model answered.
+- `Gemini call failed (quota, ResourceExhausted: 429 …); template for 900 s`: the quota is used up; templates for 15 minutes, then one new attempt.
+- `Gemini model … unusable (…); check GEMINI_MODEL and the key`: an ERROR; fix the secret or `GEMINI_MODEL`.
+- `Lens … answer not used (no_output); template served`: still normal after a failure, now within about 20 s instead of minutes.
+
 ---
 
 ## 11. Requests raised by this plan
