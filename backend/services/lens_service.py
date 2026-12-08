@@ -161,6 +161,19 @@ def _category_of(row: AIInsight) -> Optional[str]:
         return None
 
 
+def _keep(body: dict) -> bool:
+    """Whether ``body`` may be cached until the next daily close.
+
+    A model answer, an insufficient-data view and the template of a server without a
+    model key are final. The template served because a configured model failed
+    (quota, timeout, bad output) is not: caching it kept the template up all day after
+    the model had recovered (production, 2026-12-08)."""
+    import ai_service
+
+    return (not body.get("is_fallback") or body.get("stance") == "insufficient_data"
+            or not ai_service.model_configured())
+
+
 def _generate(lens: str, bars: list, instrument: Instrument, now: datetime) -> dict:
     from ai.lenses import lens_response
     from quant.lenses import compute_lens
@@ -203,6 +216,8 @@ async def lens_view(sessions, write_lock: asyncio.Lock, *, symbol: str, lens: Op
                                            now or datetime.now(timezone.utc))
         except LensNotApplicable as exc:
             raise LensNotApplicableError(exc.lens, exc.category) from exc
+        if not _keep(body):
+            return body
         async with write_lock, sessions() as db:
             await store(db, instrument, request.lens, body)
             await db.commit()
